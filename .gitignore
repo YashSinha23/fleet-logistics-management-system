@@ -1,0 +1,17 @@
+# Maven build output
+target/
+
+# IntelliJ files
+.idea/
+*.iml
+
+# Local secrets and machine-specific settings
+.env
+.env.*
+!.env.example
+application-local.properties
+application-local.yml
+application-local.yaml
+
+# Logs
+*.log
