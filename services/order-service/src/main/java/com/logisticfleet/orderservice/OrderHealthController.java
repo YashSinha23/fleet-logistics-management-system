@@ -1,4 +1,4 @@
-package com.logisticfleet.order_service;
+package com.logisticfleet.orderservice;
 
 import java.util.Map;
 
