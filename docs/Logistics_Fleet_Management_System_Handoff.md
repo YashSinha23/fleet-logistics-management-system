@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
-**Last updated:** 2026-12-03 (Asia/Calcutta)  
-**Status:** Stage 0 design complete; Stage 1 development foundation is next. No Git baseline exists yet.  
+**Last updated:** 2026-12-06 (Asia/Calcutta)
+**Status:** Stage 0 design complete; Stage 1 Parts 1–4 complete, Part 5 (Order persistence) next.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -46,13 +46,13 @@ The rule is **one database per persistent data-owning service**, with one local 
 
 The first assignment implementation is directly callable through Fleet and Assignment. Later, an `OrderCreated` Kafka consumer invokes the same assignment logic. Kafka consumers, an outbox publisher, location projection, pending-order retry, and simulation movement are required workers in the finished system.
 
-### Current repository reality (read-only inspection on 2026-12-03)
+### Current repository reality (inspection on 2026-12-06)
 
-- Root `../pom.xml` uses Spring Boot parent `4.2.0`, Java 21, Maven group `com.fleetflow`, and five modules: API Gateway, Auth, Order, Fleet and Assignment, Tracking.
-- Order Service has a Spring Boot application and a `GET /api/v1/orders/health` controller under Java package `com.logisticfleet.order_service`. The user ran it and reported JSON status `UP`; this was not rerun during the handoff.
-- The other four service directories have minimal Maven POMs. The Simulation Service module, Docker Compose, database migrations, persistence, Kafka, and other business endpoints are not present in the inspected file list.
-- The directory did not respond as a Git repository to `git status`; no baseline commit or remote has been verified. Initialize Git before refactoring. Existing `../.idea` and `target/` artifacts must be ignored before staging. Check for local secrets before the first commit.
-- **Locked future cleanup:** change Maven group to `com.logisticfleet` and use consistent Java packages such as `com.logisticfleet.orderservice` before generating more code. This has not been performed.
+- Root `../pom.xml` uses Spring Boot parent `4.2.0`, Java 21, Maven group `com.logisticfleet`, and six modules: API Gateway, Auth, Order, Fleet and Assignment, Tracking, and Simulation. The root Maven `verify` built all six modules and ran Order's context test successfully; the user reported the Order health endpoint returning `UP` after the changes.
+- Order Service has a Spring Boot application and `GET /api/v1/orders/health` under Java package `com.logisticfleet.orderservice` in main and test sources. The other five service modules are still POM-only skeletons.
+- Git `main` tracks `origin/main` at `YashSinha23/fleet-logistics-management-system`; a baseline, Order configuration, and structure/build-fix commits are present. The local PostgreSQL Compose files are under review in the working tree.
+- Root `../compose.yaml` and `../infra/postgres/init/01-create-databases.sh` start one PostgreSQL 17 container with `auth_db`, `order_db`, `fleet_assignment_db`, and `tracking_db`, each with its own role. Host port `5433` maps to container port `5432` because Windows denied a bind on host port `5432`. A local ignored `../.env` supplies unique generated passwords; `../.env.example` is the tracked template. On 2026-12-06, the container was healthy, all four database owners matched, each service role could connect to its own database, and cross-service `CONNECT` privileges were absent.
+- Order database migrations and persistence, Kafka, and other business endpoints remain unimplemented.
 
 ## 4. Order, assignment, and geospatial decisions — locked
 
@@ -143,7 +143,7 @@ These are **planned work**, not implemented functionality. Week numbers through 
 | Stage | Approximate timing | Parts, in order | Evidence before calling complete |
 | --- | --- | --- | --- |
 | **0. Design** | Week 0 | Requirements; boundaries/data ownership; lifecycle/assignment; Order schema; Order API; events/workers; local topology; review. **Complete.** | This handoff records confirmed choices, open implementation settings, and the resume point. |
-| **1. Development foundation** | Start of Weeks 1–2 | (1) Git initialization, `../.gitignore`, secret review, baseline commit; connect/push a remote after repository visibility is chosen. (2) Normalize Maven group/packages and add Simulation module. (3) Run root `mvn clean verify` and Order health check. (4) Add root Docker Compose with PostgreSQL and separate service databases/credentials. (5) Add Order Flyway migration and datasource. (6) Add basic CI. (7) Review foundation. **Next stage.** | Baseline commit exists; modules load; local DB starts; Order connects/migrates; root build and pipeline run. Record actual output before claiming success. |
+| **1. Development foundation** | Start of Weeks 1–2 | (1) Git initialization, `../.gitignore`, secret review, baseline commit; connect/push a remote after repository visibility is chosen. (2) Normalize Maven group/packages and add Simulation module. (3) Run root `mvn clean verify` and Order health check. (4) Add root Docker Compose with PostgreSQL and separate service databases/credentials. (5) Add Order Flyway migration and datasource. (6) Add basic CI. (7) Review foundation. **Parts 1–4 complete; Part 5 next.** | Baseline commit exists; modules load; local DB starts; Order connects/migrates; root build and pipeline run. Record actual output before claiming success. |
 | **2. Core backend** | Weeks 1–2 | Auth users/roles/JWT; Gateway routing/auth; Order create/get/list and **PENDING-only** cancel command/validation; service integration. | Order flow through Gateway and integration evidence; assigned-order cancellation correctly rejects for now. |
 | **3. Fleet and assignment** | Weeks 3–4 | Driver/vehicle records and seed; availability/current-location data; direct assignment API; raw-coordinate 5 km filter and distance ranking; row-locked atomic claim with partial unique index. | 100-way one-driver race has exactly one winner; no conflicting active assignment. |
 | **4. Kafka and workers** | Weeks 5–6 | Local Kafka; polling outboxes; `OrderCreated` assignment consumer; `DriverAssigned` outcome; `OrderCancelled` marker and compensation for a PENDING-cancel race; idempotency; retries and dead-letter handling; pending-order retry. | Duplicate event has one business effect; a delayed creation cannot leave a cancelled order assigned; poison message reaches DLQ; workers can recover. |
@@ -175,6 +175,6 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Next:** Stage 1, Part 1 — guide the user through initializing Git in the project root, creating `../.gitignore` with at least `target/`, `../.idea`, `*.iml`, and local secret patterns, checking what will be staged, and making a baseline commit before renaming files/packages. Then connect and push a GitHub remote once the user chooses public or private visibility and creates/authenticates the repository. Before giving instructions, inspect current status again because the user may have changed files. Explain each step and let the user perform it unless they explicitly authorize the assistant to operate on their behalf. Stage 1, Part 2 is the Maven group/package cleanup and Simulation module.
+**Next:** Stage 1, Part 5 — guide the user through Order Service datasource configuration and the first Flyway migration for the agreed `orders` table. The user prefers detailed GUI navigation and teaching; in the 2026-12-06 turn they explicitly authorized the assistant to fix the local file issues and verify PostgreSQL. Future actions should follow the user's latest instructions.
 
-**Current progress:** Stage 0 complete; Stage 1 has **0 of 7 parts complete**; Stages 2–14 are pending. The only user-reported running application behavior is Order Service `GET /api/v1/orders/health` returning `UP`. Git, database, assignment, workers, ML, AI, frontend, and scaling are planned, not implemented.
+**Current progress:** Stage 0 complete; Stage 1 has **4 of 7 parts complete**, with Part 5 next; Stages 2–14 are pending. Git, six Maven modules, the root build, the Order health endpoint, and four isolated local PostgreSQL databases have been demonstrated. Order persistence, assignment, workers, ML, AI, frontend, and scaling are not yet demonstrated.
