@@ -1,0 +1,43 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Credentials only for this job's disposable PostgreSQL container.
+      POSTGRES_ADMIN_PASSWORD: ci-admin-only
+      AUTH_DB_PASSWORD: ci-auth-only
+      ORDER_DB_PASSWORD: ci-order-only
+      FLEET_DB_PASSWORD: ci-fleet-only
+      TRACKING_DB_PASSWORD: ci-tracking-only
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Start PostgreSQL
+        run: docker compose up -d --wait
+
+      - name: Verify all Maven modules
+        run: mvn --batch-mode clean verify
+
+      - name: Stop PostgreSQL
+        if: always()
+        run: docker compose down -v
