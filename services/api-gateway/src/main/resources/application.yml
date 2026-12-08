@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          routes:
+            - id: auth-api
+              uri: ${AUTH_SERVICE_URL:http://127.0.0.1:8081}
+              predicates:
+                - Path=/api/v1/auth/**
+            - id: auth-jwks
+              uri: ${AUTH_SERVICE_URL:http://127.0.0.1:8081}
+              predicates:
+                - Path=/.well-known/jwks.json
+            - id: order-api
+              uri: ${ORDER_SERVICE_URL:http://127.0.0.1:8080}
+              predicates:
+                - Path=/api/v1/orders/**
+
+server:
+  port: 8090
