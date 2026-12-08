@@ -25,6 +25,12 @@ jobs:
       - name: Check out code
         uses: actions/checkout@v7
 
+      - name: Generate temporary Auth test keys
+        run: |
+          mkdir -p infra/keys
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out infra/keys/auth-private.pem
+          openssl pkey -in infra/keys/auth-private.pem -pubout -out infra/keys/auth-public.pem
+
       - name: Set up Java 21
         uses: actions/setup-java@v6
         with:

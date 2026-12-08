@@ -13,5 +13,8 @@ application-local.properties
 application-local.yml
 application-local.yaml
 
+# Local Auth signing keys
+/infra/keys/
+
 # Logs
 *.log
