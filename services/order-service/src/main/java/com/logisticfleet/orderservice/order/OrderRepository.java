@@ -1,0 +1,72 @@
+package com.logisticfleet.orderservice.order;
+
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import java.time.OffsetDateTime;
+import java.util.Optional;
+import java.util.UUID;
+
+@Repository
+public class OrderRepository {
+
+    private static final RowMapper<Order> ORDER_ROW = (rs, rowNumber) -> new Order(
+            rs.getObject("id", UUID.class),
+            rs.getObject("customer_id", UUID.class),
+            new Order.Location(
+                    rs.getString("pickup_address"),
+                    rs.getBigDecimal("pickup_latitude"),
+                    rs.getBigDecimal("pickup_longitude")),
+            new Order.Location(
+                    rs.getString("delivery_address"),
+                    rs.getBigDecimal("delivery_latitude"),
+                    rs.getBigDecimal("delivery_longitude")),
+            Order.Status.valueOf(rs.getString("status")),
+            rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+            rs.getObject("updated_at", OffsetDateTime.class).toInstant()
+    );
+
+    private final JdbcClient jdbc;
+
+    public OrderRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    public Order create(UUID customerId, Order.Location pickup, Order.Location delivery) {
+        return jdbc.sql("""
+                INSERT INTO orders (
+                    id, customer_id,
+                    pickup_address, pickup_latitude, pickup_longitude,
+                    delivery_address, delivery_latitude, delivery_longitude
+                ) VALUES (
+                    :id, :customerId,
+                    :pickupAddress, :pickupLatitude, :pickupLongitude,
+                    :deliveryAddress, :deliveryLatitude, :deliveryLongitude
+                )
+                RETURNING *
+                """)
+                .param("id", UUID.randomUUID())
+                .param("customerId", customerId)
+                .param("pickupAddress", pickup.address())
+                .param("pickupLatitude", pickup.latitude())
+                .param("pickupLongitude", pickup.longitude())
+                .param("deliveryAddress", delivery.address())
+                .param("deliveryLatitude", delivery.latitude())
+                .param("deliveryLongitude", delivery.longitude())
+                .query(ORDER_ROW)
+                .single();
+    }
+
+    public Optional<Order> findForCustomer(UUID orderId, UUID customerId) {
+        return jdbc.sql("""
+                SELECT *
+                FROM orders
+                WHERE id = :orderId AND customer_id = :customerId
+                """)
+                .param("orderId", orderId)
+                .param("customerId", customerId)
+                .query(ORDER_ROW)
+                .optional();
+    }
+}
