@@ -27,8 +27,12 @@ class GatewaySecurityConfig {
                                 "/api/v1/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/.well-known/jwks.json").permitAll()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/orders").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/orders/health").hasAnyRole("CUSTOMER", "DISPATCHER", "ADMIN")
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/orders", "/api/v1/orders/{orderId}").hasAnyRole("CUSTOMER", "DISPATCHER")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt ->
                         jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))

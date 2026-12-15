@@ -3,6 +3,8 @@ package com.logisticfleet.orderservice.order;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import java.sql.Types;
+import java.util.List;
 
 import java.time.OffsetDateTime;
 import java.util.Optional;
@@ -68,5 +70,33 @@ public class OrderRepository {
                 .param("customerId", customerId)
                 .query(ORDER_ROW)
                 .optional();
+    }
+    public Optional<Order> findById(UUID orderId) {
+        return jdbc.sql("""
+            SELECT * FROM orders WHERE id = :orderId
+            """)
+                .param("orderId", orderId)
+                .query(ORDER_ROW)
+                .optional();
+    }
+
+    public List<Order> listVisibleTo(
+            UUID customerId, boolean dispatcher, Order.Status status, int size, long offset
+    ) {
+        return jdbc.sql("""
+            SELECT *
+            FROM orders
+            WHERE (customer_id = :customerId OR :dispatcher)
+              AND (:status IS NULL OR status = :status)
+            ORDER BY created_at DESC, id DESC
+            LIMIT :size OFFSET :offset
+            """)
+                .param("customerId", customerId)
+                .param("dispatcher", dispatcher)
+                .param("status", status == null ? null : status.name(), Types.VARCHAR)
+                .param("size", size)
+                .param("offset", offset)
+                .query(ORDER_ROW)
+                .list();
     }
 }

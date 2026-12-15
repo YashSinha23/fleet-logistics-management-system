@@ -1,0 +1,106 @@
+package com.logisticfleet.orderservice.order;
+
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Instant;
+import java.util.UUID;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
+
+import java.util.List;
+import java.util.Optional;
+
+@RestController
+@RequestMapping("/api/v1/orders")
+public class OrderController {
+
+    private final OrderRepository orders;
+
+    public OrderController(OrderRepository orders) {
+        this.orders = orders;
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public OrderResponse create(
+            @AuthenticationPrincipal Jwt token,
+            @Valid @RequestBody CreateOrderRequest request
+    ) {
+        UUID customerId = customerIdFrom(token);
+        Order saved = orders.create(
+                customerId, request.pickup().toLocation(), request.delivery().toLocation());
+
+        return toResponse(saved);
+    }
+
+    private UUID customerIdFrom(Jwt token) {
+        String subject = token.getSubject();
+        if (subject == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Missing customer identity");
+        }
+        try {
+            return UUID.fromString(subject);
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED, "Invalid customer identity", ex);
+        }
+    }
+
+    @GetMapping("/{orderId}")
+    public OrderResponse get(
+            @AuthenticationPrincipal Jwt token,
+            @PathVariable("orderId") UUID orderId
+    ) {
+        Optional<Order> found = isDispatcher(token)
+                ? orders.findById(orderId)
+                : orders.findForCustomer(orderId, customerIdFrom(token));
+
+        return found.map(OrderController::toResponse)
+                .orElseThrow(() ->
+                        new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+    }
+
+    @GetMapping
+    public List<OrderResponse> list(
+            @AuthenticationPrincipal Jwt token,
+            @RequestParam(name = "status", required = false) Order.Status status,
+            @RequestParam(name = "page", defaultValue = "0") @Min(0) int page,
+            @RequestParam(name = "size", defaultValue = "20") @Min(1) @Max(100) int size
+    ) {
+        return orders.listVisibleTo(
+                        customerIdFrom(token), isDispatcher(token), status, size, (long) page * size)
+                .stream()
+                .map(OrderController::toResponse)
+                .toList();
+    }
+
+    private boolean isDispatcher(Jwt token) {
+        return "DISPATCHER".equals(token.getClaimAsString("role"));
+    }
+
+    private static OrderResponse toResponse(Order order) {
+        return new OrderResponse(order.id(), order.pickup(), order.delivery(),
+                order.status(), order.createdAt(), order.updatedAt());
+    }
+
+    public record OrderResponse(
+            UUID id,
+            Order.Location pickup,
+            Order.Location delivery,
+            Order.Status status,
+            Instant createdAt,
+            Instant updatedAt
+    ) {}
+}

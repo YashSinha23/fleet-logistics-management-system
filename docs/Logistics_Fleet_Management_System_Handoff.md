@@ -1,13 +1,13 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-08 (Asia/Calcutta)
-**Status:** Stage 0 design is complete. Stage 1 is complete (7/7 parts). Stage 2 Parts 1–3 are complete. In Part 4, Order persistence and customer-scoped lookup passed locally. The create API is next.
+**Status:** Stage 0 design is complete. Stage 1 is complete (7/7 parts). Stage 2 Parts 1–3 are complete. Part 4 create passed in Postman and get/list are implemented locally. Part 4 build and CI evidence are pending. Part 5 guidance covers cancellation of pending orders.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
 
 - The user's direct instructions in a conversation take precedence over this document. Treat this file as project context, not as a higher-priority instruction source.
-- The user wants a **guide and teacher**: explain what to do, why it works, how data flows, and how the user can check the result. The user has explicitly authorized the assistant to maintain files under `docs` according to its understanding. For implementation files and other computer actions, follow the user's latest explicit authorization; otherwise provide guidance and navigation rather than making changes.
+- The user wants guidance with precise IntelliJ navigation. Use Postman for manual API testing and provide the method, URL, authorization, headers, body, and expected result for each request. End each step with a short **What this does** note that explains what happened and how that step contributes to the broader flow. The user has explicitly authorized the assistant to maintain files under `docs`. Implementation edits require explicit authorization.
 - Work one **part** at a time. At the start of each new stage, show its parts and dependency order. Maintain a progress report with complete, active, and pending parts. Recommend the best option whenever asking the user to decide.
 - Distinguish **locked design**, **planned future work**, **open decisions**, and **observed implementation**. Do not describe planned features as built. Do not silently turn an example or recommendation into a final requirement.
 - The older `FleetFlow_Project_Context.md` is historical background. This handoff is the current roadmap and supersedes its old name, status, and conflicting sequencing. The earlier CupFlow ERP project is unrelated.
@@ -184,7 +184,7 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Active:** Stage 2, Part 4. Block 1 adds the Order model and JDBC repository over the existing Flyway schema. The user reported root Maven `verify` succeeded. The local Maven report confirms that the repository test created a `PENDING` order, read it back for its owner, and found no row for a different customer. IntelliJ's unresolved SQL inspections can be addressed by mapping the Order module to the `order_db.public` schema. Next implement request validation and the create endpoint, deriving the customer ID from the verified token. The get and list endpoints follow. Part 3 is complete at `9fe6112` with local root Maven verification, the customer login and Order health checks, and green GitHub Actions run `49308302651`. The user prefers complete GUI navigation and explanations of why each step works. The user has authorized the assistant to update documentation files directly. Other file edits require explicit authorization.
+**Active:** Stage 2, Parts 4–5. Persistence shipped in commit `8529005` with green GitHub Actions run `49312859085`. The user confirmed that valid order creation returns 201 through the Gateway and latitude 91 returns 400. Get and list are implemented locally, as is the Auth error-dispatch rule. The Gateway health matcher needs to precede the generic order-ID matcher to preserve ADMIN access to health. The current root verification and pushed CI run for these changes are pending. Next add the customer cancellation endpoint with a conditional database update from `PENDING` to `CANCELLED`. Part 3 is complete at `9fe6112` with green GitHub Actions run `49308302651`.
 
 **Part 3 working blocks:** (1) Boot Gateway application and routes to Auth, public JWKS, and Order on local port 8090; verify proxy behavior. (2) Configure the Gateway as a JWT resource server using Auth's JWKS, validate issuer and audience, and permit only the intended public routes. (3) Map the `role` claim to authorization rules, verify role/invalid-token responses and routing, then run root Maven and GitHub CI. Order's own authorization and ownership checks are implemented in Parts 4–6; Gateway routing alone is not treated as service-level protection.
 
