@@ -99,4 +99,19 @@ public class OrderRepository {
                 .query(ORDER_ROW)
                 .list();
     }
+
+    public Optional<Order> cancelPendingForCustomer(UUID orderId, UUID customerId) {
+        return jdbc.sql("""
+            UPDATE orders
+            SET status = 'CANCELLED', updated_at = CURRENT_TIMESTAMP
+            WHERE id = :orderId
+              AND customer_id = :customerId
+              AND status = 'PENDING'
+            RETURNING *
+            """)
+                .param("orderId", orderId)
+                .param("customerId", customerId)
+                .query(ORDER_ROW)
+                .optional();
+    }
 }

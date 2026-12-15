@@ -86,6 +86,30 @@ public class OrderController {
                 .toList();
     }
 
+    @PostMapping("/{orderId}/cancel")
+    public OrderResponse cancel(
+            @AuthenticationPrincipal Jwt token,
+            @PathVariable("orderId") UUID orderId
+    ) {
+        UUID customerId = customerIdFrom(token);
+        Optional<Order> cancelled = orders.cancelPendingForCustomer(orderId, customerId);
+
+        if (cancelled.isPresent()) {
+            return toResponse(cancelled.get());
+        }
+
+        Order current = orders.findForCustomer(orderId, customerId)
+                .orElseThrow(() ->
+                        new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+
+        if (current.status() == Order.Status.CANCELLED) {
+            return toResponse(current);
+        }
+
+        throw new ResponseStatusException(
+                HttpStatus.CONFLICT, "Only pending orders can be cancelled");
+    }
+
     private boolean isDispatcher(Jwt token) {
         return "DISPATCHER".equals(token.getClaimAsString("role"));
     }

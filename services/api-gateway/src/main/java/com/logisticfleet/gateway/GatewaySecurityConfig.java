@@ -33,6 +33,8 @@ class GatewaySecurityConfig {
                                 "/api/v1/orders/health").hasAnyRole("CUSTOMER", "DISPATCHER", "ADMIN")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/orders", "/api/v1/orders/{orderId}").hasAnyRole("CUSTOMER", "DISPATCHER")
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/orders/{orderId}/cancel").hasRole("CUSTOMER")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt ->
                         jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
