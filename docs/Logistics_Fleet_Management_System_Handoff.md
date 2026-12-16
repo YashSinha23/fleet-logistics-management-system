@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-08 (Asia/Calcutta)
-**Status:** Stages 0–2 are complete. Stage 3 Part 1 Fleet foundation passed locally. Part 2 drivers, vehicles, and demo data is next.
+**Status:** Stages 0–2 are complete. Stage 3 Parts 1–2 are complete. Part 3, driver availability and current location, is next.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -184,8 +184,8 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Active:** Stage 3, Part 2. Part 1 added the Fleet Spring Boot application, PostgreSQL connection, Flyway setup, Actuator health, and a test for the database and database role. The user reported Fleet health was UP and root Maven verify passed. The local Fleet report confirms one test passed. The foundation changes were still local at the start of Part 2. Next add driver and vehicle tables and seed 100 reproducible demo pairs under an opt-in local profile. Part 3 gives those drivers current Manhattan coordinates and availability. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
+**Active:** Stage 3, Part 3. Add driver availability and a latest-location record per driver. Give the seeded demo drivers initial Manhattan coordinates, preserve newer positions when older updates arrive, and check the 90-second freshness rule before using locations for ranking in Part 4.
 
-**Part 3 working blocks:** (1) Boot Gateway application and routes to Auth, public JWKS, and Order on local port 8090; verify proxy behavior. (2) Configure the Gateway as a JWT resource server using Auth's JWKS, validate issuer and audience, and permit only the intended public routes. (3) Map the `role` claim to authorization rules, verify role/invalid-token responses and routing, then run root Maven and GitHub CI. Order's own authorization and ownership checks are implemented in Parts 4–6; Gateway routing alone is not treated as service-level protection.
+**Last verified milestone:** Commit `4727302` includes the Fleet Service foundation, `V1` driver and vehicle tables, and an opt-in seed for 100 reproducible simulated driver–vehicle pairs. Local evidence includes Fleet health `UP`, root Maven `BUILD SUCCESS`, and a repeat start on schema version 1 under `fleet-demo` with zero new rows inserted. Backend CI run `49859285529` passed. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **1/7 verified locally**, with driver and vehicle records next. Stages 4–14 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **2/7 complete**. Stages 4–14 are pending.
