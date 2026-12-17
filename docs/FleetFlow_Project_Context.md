@@ -1,5 +1,7 @@
 # Logistics & Fleet Management Platform — Project Context & Development Specification
 
+> **Roadmap update, 2026-12-18.** The [current handoff](Logistics_Fleet_Management_System_Handoff.md#5-simulation-tracking-auth-and-frontend-decisions--locked) supersedes the original phase numbering below. Stage 5 requires OSRM road movement, a minimal React map and labelled synthetic trip collection for Stage 9 ML. Stage 13 expands the map into the full dashboard.
+
 > **Historical context (updated 2026-12-03):** This document predates the completed Stage 0 decisions. The current project name, locked decisions, roadmap, implementation status, and resume point are in `Logistics_Fleet_Management_System_Handoff.md`. Where the documents differ, use that newer handoff.
 
 > **Original purpose of this document:** This file was the initial context handoff for AI assistants, collaborators, and future development sessions.
