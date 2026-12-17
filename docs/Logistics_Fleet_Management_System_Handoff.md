@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-08 (Asia/Calcutta)
-**Status:** Stages 0–2 are complete. Stage 3 Parts 1–2 are complete. Part 3, driver availability and current location, is next.
+**Status:** Stages 0–2 are complete. Stage 3 Parts 1–3 are complete. Part 4, distance-based driver ranking, is next.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -184,8 +184,8 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Active:** Stage 3, Part 3. Add driver availability and a latest-location record per driver. Give the seeded demo drivers initial Manhattan coordinates, preserve newer positions when older updates arrive, and check the 90-second freshness rule before using locations for ranking in Part 4.
+**Active:** Stage 3, Part 4. Read available drivers with a position recorded within the last 90 seconds, use raw coordinates to keep candidates within 5 km of pickup, and rank by distance with a driver ID tie-breaker. Part 5 will claim a driver atomically and enforce the active-assignment constraint. Part 6 will expose the protected dispatcher API.
 
-**Last verified milestone:** Commit `4727302` includes the Fleet Service foundation, `V1` driver and vehicle tables, and an opt-in seed for 100 reproducible simulated driver–vehicle pairs. Local evidence includes Fleet health `UP`, root Maven `BUILD SUCCESS`, and a repeat start on schema version 1 under `fleet-demo` with zero new rows inserted. Backend CI run `49859285529` passed. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
+**Last verified milestone:** Commit `082dff4` adds availability, a latest-location table, and the rule that an older or equal-timestamp update cannot replace a saved location. The user reported 100 Manhattan positions on the first demo start, zero new positions on restart, and a successful root Maven verify. The local Fleet repository tests and Backend CI run `49868564820` passed. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **2/7 complete**. Stages 4–14 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **3/7 complete**. Stages 4–14 are pending.

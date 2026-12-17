@@ -5,6 +5,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import java.util.List;
 
 @Repository
 public class DriverStateRepository {
@@ -58,5 +59,27 @@ public class DriverStateRepository {
                 .param("longitude", longitude)
                 .param("recordedAt", recordedAt)
                 .update() == 1;
+    }
+
+    public List<AvailableDriver> findAvailableWithLocationBetween(
+            OffsetDateTime earliest, OffsetDateTime asOf
+    ) {
+        return jdbc.sql("""
+            SELECT d.id AS driver_id, l.latitude, l.longitude
+            FROM drivers d
+            JOIN driver_locations l ON l.driver_id = d.id
+            WHERE d.available = TRUE
+              AND l.recorded_at BETWEEN :earliest AND :asOf
+            """)
+                .param("earliest", earliest)
+                .param("asOf", asOf)
+                .query((rs, rowNum) -> new AvailableDriver(
+                        rs.getObject("driver_id", UUID.class),
+                        rs.getDouble("latitude"),
+                        rs.getDouble("longitude")))
+                .list();
+    }
+
+    public record AvailableDriver(UUID driverId, double latitude, double longitude) {
     }
 }
