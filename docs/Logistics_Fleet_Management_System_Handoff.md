@@ -1,13 +1,14 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-08 (Asia/Calcutta)
-**Status:** Stages 0–2 are complete. Stage 3 Parts 1–4 are complete. Part 5, atomic driver assignment, is in progress.
+**Status:** Stages 0–2 and Stage 3 Parts 1–5 are complete. Part 6 is in progress.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
 
 - The user's direct instructions in a conversation take precedence over this document. Treat this file as project context, not as a higher-priority instruction source.
 - The user wants guidance with precise IntelliJ navigation. Use Postman for manual API testing and provide the method, URL, authorization, headers, body, and expected result for each request. End each step with a short **What this does** note that explains what happened and how that step contributes to the broader flow. The user has explicitly authorized the assistant to maintain files under `docs`. Implementation edits require explicit authorization.
+- Follow the Stage 3 Part 5 teaching format for every part. Start with the problem, a concrete example and the flow. List files to create or modify. Give numbered IntelliJ steps, paste-ready code, plain-language explanations of functions, test settings and expected results. End each step with its purpose in the larger system. Finish with the commit message, CI checks, progress and next milestone.
 - Work one **part** at a time. At the start of each new stage, show its parts and dependency order. Maintain a progress report with complete, active, and pending parts. Recommend the best option whenever asking the user to decide.
 - Distinguish **locked design**, **planned future work**, **open decisions**, and **observed implementation**. Do not describe planned features as built. Do not silently turn an example or recommendation into a final requirement.
 - The older `FleetFlow_Project_Context.md` is historical background. This handoff is the current roadmap and supersedes its old name, status, and conflicting sequencing. The earlier CupFlow ERP project is unrelated.
@@ -185,8 +186,10 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Active:** Stage 3, Part 5. Add durable assignment records, claim and recheck the selected driver in one transaction, and enforce at most one active assignment per driver and per order. A retry for an order with an active assignment should return the existing assignment. Part 6 exposes the protected dispatcher API, and Part 7 proves concurrency and idempotency against PostgreSQL.
+**Active:** Stage 3, Part 6. Guide the user through the protected local dispatcher API on Fleet port 8082, role checks and Postman verification. Part 7 covers the 100-request race and concurrent retries.
 
-**Last verified milestone:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
+**Last verified milestone:** Commit `74e3a84` added atomic assignment. Eight local Fleet tests passed, the user reported successful root verification, and Backend CI run `50140644261` passed. Concurrent contention remains to be tested in Part 7.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **4/7 complete**. Stages 4–14 are pending.
+**Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
+
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **5/7 complete**. Stages 4–14 are pending.
