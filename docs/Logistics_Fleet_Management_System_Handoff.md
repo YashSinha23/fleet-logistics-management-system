@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-08 (Asia/Calcutta)
-**Status:** Stages 0–2 and Stage 3 Parts 1–5 are complete. Part 6 is in progress.
+**Status:** Stages 0–2 are complete. Stage 3 Parts 1–7 passed locally. Confirm Backend CI for the Part 7 commit before starting Stage 4.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -186,10 +186,12 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Active:** Stage 3, Part 6. Guide the user through the protected local dispatcher API on Fleet port 8082, role checks and Postman verification. Part 7 covers the 100-request race and concurrent retries.
+**Next:** Stage 4, Part 1, local Kafka setup. Show the Stage 4 breakdown before implementation.
 
-**Last verified milestone:** Commit `74e3a84` added atomic assignment. Eight local Fleet tests passed, the user reported successful root verification, and Backend CI run `50140644261` passed. Concurrent contention remains to be tested in Part 7.
+**Stage 3 Part 7 evidence.** AssignmentConcurrencyTests passed five consecutive runs plus root clean verify (17 Fleet tests, 25 overall). With 100 concurrent Java tasks and a 10-connection pool, 100 distinct orders produced one winner and 99 empty results. All 100 retries for one order returned the same assignment. A separate transaction held the closest driver lock while another claimed the second driver. Local PostgreSQL retained the original assignment, 100 drivers, 99 available and zero test drivers. Multi-instance testing belongs to Stage 11.
+
+**Last verified milestone:** Commit `a0b8791` added the protected local dispatcher API. All 14 Fleet tests passed. The user confirmed Postman 07 returned ASSIGNED after refreshing stale demo locations, 08 returned the same assignment ID, and root verify succeeded. Backend CI run `50149239407` passed. Commit `74e3a84` introduced atomic assignment with CI run `50140644261`.
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **5/7 complete**. Stages 4–14 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 verified locally**. Stages 4–14 are pending.
