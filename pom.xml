@@ -24,6 +24,7 @@
         <module>services/fleet-assignment-service</module>
         <module>services/tracking-service</module>
         <module>services/simulation-service</module>
+        <module>libs/event-contracts</module>
     </modules>
 
     <properties>

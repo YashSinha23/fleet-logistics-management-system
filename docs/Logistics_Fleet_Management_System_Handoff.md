@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-08 (Asia/Calcutta)
-**Status:** Stages 0–3 are complete. Stage 4 Part 1 is in progress. The user will apply the Kafka Compose configuration and run the broker checks.
+**Status:** Stages 0–3 and Stage 4 Part 1 are complete. Stage 4 Part 2 is in progress.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -198,7 +198,9 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Active:** Stage 4, Part 1. The walkthrough uses Apache Kafka 4.1.2 in KRaft mode with a named volume, a local Compose profile, and bootstrap addresses `localhost:9092` for IntelliJ and `kafka:19092` within Compose. The proposed configuration passed Compose validation. Broker startup, a keyed produce/consume round trip, and persistence across container recreation remain to be verified.
+**Active:** Stage 4, Part 2. The walkthrough introduces a shared Maven module for the v1 event records, Spring Kafka in Order and Fleet, and profile-gated provisioning for `orders.events.v1` and `fleet.events.v1`. Each topic starts with three partitions and one replica locally. Use UTF-8 JSON strings and the string form of `orderId` as the record key. Verify JSON round trips, topic metadata, and the root build before moving to the Order outbox in Part 3.
+
+**Stage 4 Part 1 evidence.** The user reported completing the local Kafka walkthrough. Commit `7ec87f6` adds Apache Kafka 4.1.2 in KRaft mode with a named volume and the `kafka` Compose profile. IntelliJ apps use `localhost:9092`, and Compose clients use `kafka:19092`. Backend CI run `50822227596` passed.
 
 **Stage 3 Part 7 evidence.** AssignmentConcurrencyTests passed five consecutive runs plus root clean verify (17 Fleet tests, 25 overall). With 100 concurrent Java tasks and a 10-connection pool, 100 distinct orders produced one winner and 99 empty results. All 100 retries for one order returned the same assignment. A separate transaction held the closest driver lock while another claimed the second driver. Local PostgreSQL retained the original assignment, 100 drivers, 99 available and zero test drivers. Commit `4a1a576` passed Backend CI run `50814470139`. Multi-instance testing belongs to Stage 11.
 
@@ -206,4 +208,4 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **0/9 complete**, with Part 1 in progress. Stages 5–14 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **1/9 complete**, with Part 2 in progress. Stages 5–14 are pending.
