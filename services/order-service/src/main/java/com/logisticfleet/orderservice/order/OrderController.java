@@ -27,9 +27,11 @@ import java.util.Optional;
 public class OrderController {
 
     private final OrderRepository orders;
+    private final OrderCreationService orderCreation;
 
-    public OrderController(OrderRepository orders) {
+    public OrderController(OrderRepository orders, OrderCreationService orderCreation) {
         this.orders = orders;
+        this.orderCreation = orderCreation;
     }
 
     @PostMapping
@@ -39,7 +41,7 @@ public class OrderController {
             @Valid @RequestBody CreateOrderRequest request
     ) {
         UUID customerId = customerIdFrom(token);
-        Order saved = orders.create(
+        Order saved = orderCreation.create(
                 customerId, request.pickup().toLocation(), request.delivery().toLocation());
 
         return toResponse(saved);

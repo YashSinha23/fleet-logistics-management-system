@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-08 (Asia/Calcutta)
-**Status:** Stages 0–3 and Stage 4 Part 1 are complete. Stage 4 Part 2 is in progress.
+**Status:** Stages 0–3 and Stage 4 Parts 1–2 are complete. Stage 4 Part 3 is in progress.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -198,7 +198,9 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Active:** Stage 4, Part 2. The walkthrough introduces a shared Maven module for the v1 event records, Spring Kafka in Order and Fleet, and profile-gated provisioning for `orders.events.v1` and `fleet.events.v1`. Each topic starts with three partitions and one replica locally. Use UTF-8 JSON strings and the string form of `orderId` as the record key. Verify JSON round trips, topic metadata, and the root build before moving to the Order outbox in Part 3.
+**Active:** Stage 4, Part 3. Add the Order outbox migration and route order creation through an application service that inserts the order and its v1 `OrderCreated` payload in one PostgreSQL transaction. Verify committed rows through the existing API, rollback on a simulated failure after the inserts, and root Maven verification. Part 4 will publish pending rows and record broker acknowledgements.
+
+**Stage 4 Part 2 evidence.** Commit `5b60909` adds the shared v1 contracts, Spring Kafka in Order and Fleet, and profile-gated topic provisioning. The user confirmed root verify passed and both `orders.events.v1` and `fleet.events.v1` have three partitions and one replica, with broker 1 leading every partition. Three JSON contract tests passed locally and Backend CI run `50826071195` passed. Publish UTF-8 JSON strings with the string form of `orderId` as the key.
 
 **Stage 4 Part 1 evidence.** The user reported completing the local Kafka walkthrough. Commit `7ec87f6` adds Apache Kafka 4.1.2 in KRaft mode with a named volume and the `kafka` Compose profile. IntelliJ apps use `localhost:9092`, and Compose clients use `kafka:19092`. Backend CI run `50822227596` passed.
 
@@ -208,4 +210,4 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **1/9 complete**, with Part 2 in progress. Stages 5–14 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **2/9 complete**, with Part 3 in progress. Stages 5–14 are pending.
