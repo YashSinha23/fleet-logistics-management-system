@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-08 (Asia/Calcutta)
-**Status:** Stages 0–2 are complete. Stage 3 Parts 1–7 passed locally. Confirm Backend CI for the Part 7 commit before starting Stage 4.
+**Status:** Stages 0–3 are complete. Stage 4 Part 1 is in progress. The user will apply the Kafka Compose configuration and run the broker checks.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -169,6 +169,18 @@ These are **planned work**, not implemented functionality. Week numbers through 
 | **13. React showcase** | After stable Order/Tracking APIs | Extend the Stage 5 map with login, order management, dispatcher views, alerts, analytics, ML predictions and AI assistance. | Demonstrate an end-to-end simulated delivery using backend data. |
 | **14. Final evidence** | After feature work | Recheck all six non-negotiables; documentation, demo, metrics, honest resume claims. | Every claimed capability is implemented and supported by evidence. |
 
+### Stage 4 working sequence
+
+1. Start single-node Apache Kafka with Docker Compose. Check broker readiness, publish and read a keyed smoke-test record, and read it again after recreating Kafka.
+2. Set up Spring Kafka configuration, provision domain topics, and test serialization of the agreed v1 event contracts.
+3. Store a new order and its `OrderCreated` outbox record in the same PostgreSQL transaction.
+4. Run the Order outbox publisher and mark records published after broker acknowledgement.
+5. Consume `OrderCreated` in Fleet, track event processing durably, and invoke the Stage 3 assignment service.
+6. Persist `DriverAssigned` in the Fleet outbox alongside the assignment. Publish it and apply the `PENDING` to `ASSIGNED` transition in Order.
+7. Publish and handle `OrderCancelled`. Persist cancellation markers, guard state transitions, and release a claim when cancellation wins at Order.
+8. Add bounded technical retries, dead-letter handling, and separate recovery for pending orders that have no eligible driver.
+9. Verify automatic assignment, duplicates, cancellation races, broker recovery, dead-letter handling, and the Kafka-backed flow in CI.
+
 The learning sequence is: PostgreSQL transactions/locking, Docker/Compose, Kafka/consumer groups/outbox, resilience/idempotency, Redis, Python ML tools, then Kubernetes and observability. Teach these with project-specific examples as each stage requires them.
 
 ## 8. Remaining decisions and practical limits
@@ -186,12 +198,12 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Next:** Stage 4, Part 1, local Kafka setup. Show the Stage 4 breakdown before implementation.
+**Active:** Stage 4, Part 1. The walkthrough uses Apache Kafka 4.1.2 in KRaft mode with a named volume, a local Compose profile, and bootstrap addresses `localhost:9092` for IntelliJ and `kafka:19092` within Compose. The proposed configuration passed Compose validation. Broker startup, a keyed produce/consume round trip, and persistence across container recreation remain to be verified.
 
-**Stage 3 Part 7 evidence.** AssignmentConcurrencyTests passed five consecutive runs plus root clean verify (17 Fleet tests, 25 overall). With 100 concurrent Java tasks and a 10-connection pool, 100 distinct orders produced one winner and 99 empty results. All 100 retries for one order returned the same assignment. A separate transaction held the closest driver lock while another claimed the second driver. Local PostgreSQL retained the original assignment, 100 drivers, 99 available and zero test drivers. Multi-instance testing belongs to Stage 11.
+**Stage 3 Part 7 evidence.** AssignmentConcurrencyTests passed five consecutive runs plus root clean verify (17 Fleet tests, 25 overall). With 100 concurrent Java tasks and a 10-connection pool, 100 distinct orders produced one winner and 99 empty results. All 100 retries for one order returned the same assignment. A separate transaction held the closest driver lock while another claimed the second driver. Local PostgreSQL retained the original assignment, 100 drivers, 99 available and zero test drivers. Commit `4a1a576` passed Backend CI run `50814470139`. Multi-instance testing belongs to Stage 11.
 
 **Last verified milestone:** Commit `a0b8791` added the protected local dispatcher API. All 14 Fleet tests passed. The user confirmed Postman 07 returned ASSIGNED after refreshing stale demo locations, 08 returned the same assignment ID, and root verify succeeded. Backend CI run `50149239407` passed. Commit `74e3a84` introduced atomic assignment with CI run `50140644261`.
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 verified locally**. Stages 4–14 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **0/9 complete**, with Part 1 in progress. Stages 5–14 are pending.
