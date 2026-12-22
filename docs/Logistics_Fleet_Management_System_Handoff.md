@@ -1,13 +1,13 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-08 (Asia/Calcutta)
-**Status:** Stages 0–3 and Stage 4 Parts 1–3 are complete. Stage 4 Part 4 is in progress.
+**Status:** Stages 0–3 and Stage 4 Parts 1–4 are complete. Stage 4 Part 5 is implemented locally and awaiting user verification.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
 
 - The user's direct instructions in a conversation take precedence over this document. Treat this file as project context, not as a higher-priority instruction source.
-- The user wants guidance with precise IntelliJ navigation. Use Postman for manual API testing and provide the method, URL, authorization, headers, body, and expected result for each request. End each step with a short **What this does** note that explains what happened and how that step contributes to the broader flow. The user has explicitly authorized the assistant to maintain files under `docs`. Implementation edits require explicit authorization.
+- The assistant implements each part in the workspace and explains the files and behavior added. The user handles Maven verification and GitHub Actions. Keep precise IntelliJ navigation and Postman settings for manual API checks, including method, URL, authorization, headers, body, and expected result. End each step with a short **What this does** note that connects it to the broader flow.
 - Follow the Stage 3 Part 5 teaching format for every part. Start with the problem, a concrete example and the flow. List files to create or modify. Give numbered IntelliJ steps, paste-ready code, plain-language explanations of functions, test settings and expected results. End each step with its purpose in the larger system. Finish with the commit message, CI checks, progress and next milestone.
 - Work one **part** at a time. At the start of each new stage, show its parts and dependency order. Maintain a progress report with complete, active, and pending parts. Recommend the best option whenever asking the user to decide.
 - Distinguish **locked design**, **planned future work**, **open decisions**, and **observed implementation**. Do not describe planned features as built. Do not silently turn an example or recommendation into a final requirement.
@@ -198,7 +198,9 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Active:** Stage 4, Part 4. The walkthrough adds a profile-enabled scheduled Order outbox publisher. Use one pending row per transaction, a PostgreSQL transaction-scoped advisory lock to serialize attempts across Order instances, and a bounded wait for Kafka acknowledgement before setting `published_at`. Retry pending rows after broker recovery using the stored event ID and order key. Verify immediate delivery and outage recovery with PostgreSQL, the Kafka CLI, and the existing Order API. Part 5 consumes `OrderCreated` in Fleet.
+**Active:** Stage 4, Part 5. Fleet's `fleet-order-consumer` Spring profile consumes v1 `OrderCreated` records in the `fleet-order-assignment-v1` group. Flyway V4 adds `order_assignment_requests` to deduplicate requests and retain unassigned orders for Part 8. Fleet commits the request and any driver claim together before Kafka advances the offset. An unexpected processing error stops the listener and leaves the failed offset available for replay. The user will verify the tests and live flow. Part 6 adds `DriverAssigned` and the Order status transition.
+
+**Stage 4 Part 4 evidence.** Commit `40c401b` adds the scheduled outbox publisher, acknowledgement check, and four publisher tests. The user reported completing Part 4. Backend CI run `51109310626` passed.
 
 **Stage 4 Part 3 evidence.** Commit `5c33589` adds the Order outbox migration and inserts the order and its v1 `OrderCreated` payload in one PostgreSQL transaction. Six Order tests passed locally, including the rollback check. The user confirmed root verify succeeded and Postman returned `201` with a committed outbox row whose `published_at` was `NULL`. Backend CI run `50830190261` passed.
 
@@ -212,4 +214,4 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **3/9 complete**, with Part 4 in progress. Stages 5–14 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **4/9 complete**, with Part 5 awaiting verification. Stages 5–14 are pending.
