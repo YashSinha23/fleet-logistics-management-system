@@ -17,9 +17,9 @@ $fleetProfiles = 'fleet-demo,fleet-order-consumer,fleet-pending-order-retry'
 $pickup = @{ address = 'Grand Central Terminal'; latitude = 40.7527; longitude = -73.9842 }
 $delivery = @{ address = 'Empire State Building'; latitude = 40.7484; longitude = -73.9857 }
 if (-not $JavaExe) {
-    $JavaExe = (Get-Command java -CommandType Application).Source
+    $JavaExe = (Get-Command java -CommandType Application -TotalCount 1).Source
 }
-$JavaExe = (Resolve-Path $JavaExe).Path
+$JavaExe = (Resolve-Path -LiteralPath $JavaExe).Path
 
 $version = ([xml](Get-Content (Join-Path $root 'pom.xml') -Raw)).project.version
 $mainClasses = @{
