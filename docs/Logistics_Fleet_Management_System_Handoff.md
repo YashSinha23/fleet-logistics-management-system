@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-08 (Asia/Calcutta)
-**Status:** Stages 0–3 and Stage 4 Parts 1–6 are complete. Stage 4 Part 7 is implemented locally and awaiting user verification.
+**Status:** Stages 0–3 and Stage 4 Parts 1–7 are complete. Stage 4 Part 8 passed local verification and is awaiting CI confirmation.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -86,7 +86,7 @@ Keep raw order coordinates as the source of truth. Do **not** store an H3 cell i
 - **First implementation:** scan available drivers with fresh raw coordinates, calculate straight-line distance to pickup, keep those within 5 km, and rank ascending. With 100 simulated drivers, this makes the assignment and race proof the immediate priority. Use this exact-distance rule even when candidate indexing is added later.
 - **After the first checkpoint:** add **H3 resolution 8** as a candidate index, then apply the same exact-distance filter and ranking to candidates. H3 is not a road-distance or ETA calculation. Ring coverage must be checked against the 5 km radius so nearby drivers are not missed; benchmark and tune the index before claiming a scaling benefit.
 - Use PostgreSQL row-level locking during the claim transaction and a partial unique index enforcing at most one active assignment per driver. Assignment remains owned by Fleet and Assignment. The planned concurrency proof launches 100 attempts against one available driver and verifies exactly one successful assignment and no conflicting active record.
-- When no eligible driver exists, the order remains `PENDING`. A driver-availability event triggers a retry; a periodic pending-order scan provides recovery. The exact scan interval is not yet locked.
+- When no eligible driver exists, the order remains `PENDING`. Stage 4 adds a periodic scan that checks for due requests every five seconds and schedules unmatched requests 30 seconds later. A driver-availability event will also trigger a retry once Fleet emits those events.
 
 ## 5. Simulation, tracking, Auth, and frontend decisions — locked
 
@@ -198,7 +198,11 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Active:** Stage 4, Part 7. A successful pending-order cancellation saves an `OrderCancelled` event in the same Order transaction. Order V4 queues earlier cancellations that have no event. Fleet V6 adds cancellation markers. The existing Fleet consumer group handles both order events. Fleet shares the per-order lock between cancellation and assignment, skips a delayed creation after cancellation, and releases any racing claim once. The user will verify Maven, the live race, and CI. Part 8 adds retries, dead-letter handling, and pending-order recovery.
+**Active:** Stage 4, Part 8. The Order and Fleet Kafka listeners retry technical failures twice at one-second intervals and dead-letter invalid events immediately. The `kafka-topics` profile provisions `orders.events.v1.fleet-assignment.dlt` and `fleet.events.v1.order-assignment.dlt`. A failed dead-letter send leaves the source record eligible for redelivery. Fleet V7 adds `next_attempt_at`, and the opt-in `fleet-pending-order-retry` profile scans for due requests every five seconds and defers unmatched orders by 30 seconds. Assignment retries reuse the same per-order lock and Fleet outbox transaction.
+
+**Stage 4 Part 8 local evidence.** Each malformed record reached its consumer's dead-letter topic with the original key, payload, source topic, and JSON parsing exception. A new Gateway order returned `201 PENDING`, and Fleet saved a request with a future retry. After one demo driver's location became fresh within range, GET returned `200 ASSIGNED` in 33 seconds. Fleet had one active assignment and the published `DriverAssigned` event ID matched Order's receipt. The recovery and Fleet listener test reports showed zero failures. CI confirmation is pending.
+
+**Stage 4 Part 7 completion.** The user confirmed the late `DriverAssigned` receipt appeared and GET still returned `CANCELLED`. Commit `77d79b8` passed Backend CI run `51355471240`.
 
 **Part 7 local check.** A pending order reached Fleet without a claim and was then cancelled. Order published `OrderCancelled` and Fleet recorded the marker. No available demo location met the 90-second freshness rule. The late-`DriverAssigned` check needs a new order with a confirmed `ACTIVE` Fleet claim and the Order result consumer temporarily inactive. Local Surefire reports show seven Fleet order-event tests passed, including release and replay.
 
@@ -222,4 +226,4 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **6/9 complete**, with Part 7 awaiting verification. Stages 5–14 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **7/9 complete**, with Part 8 locally verified and awaiting CI confirmation. Stages 5–14 are pending.

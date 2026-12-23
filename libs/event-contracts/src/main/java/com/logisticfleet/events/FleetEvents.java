@@ -8,6 +8,8 @@ public final class FleetEvents {
 
     public static final String ORDERS_TOPIC = "orders.events.v1";
     public static final String FLEET_TOPIC = "fleet.events.v1";
+    public static final String FLEET_ASSIGNMENT_DLT = "orders.events.v1.fleet-assignment.dlt";
+    public static final String ORDER_ASSIGNMENT_DLT = "fleet.events.v1.order-assignment.dlt";
 
     public static final int V1 = 1;
     public static final String ORDER_CREATED = "OrderCreated";

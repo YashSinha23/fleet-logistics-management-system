@@ -13,15 +13,26 @@ class KafkaTopicConfiguration {
 
     @Bean
     NewTopic ordersEventsTopic() {
-        return TopicBuilder.name(FleetEvents.ORDERS_TOPIC)
-                .partitions(3)
-                .replicas(1)
-                .build();
+        return localTopic(FleetEvents.ORDERS_TOPIC);
     }
 
     @Bean
     NewTopic fleetEventsTopic() {
-        return TopicBuilder.name(FleetEvents.FLEET_TOPIC)
+        return localTopic(FleetEvents.FLEET_TOPIC);
+    }
+
+    @Bean
+    NewTopic fleetAssignmentDeadLetterTopic() {
+        return localTopic(FleetEvents.FLEET_ASSIGNMENT_DLT);
+    }
+
+    @Bean
+    NewTopic orderAssignmentDeadLetterTopic() {
+        return localTopic(FleetEvents.ORDER_ASSIGNMENT_DLT);
+    }
+
+    private static NewTopic localTopic(String name) {
+        return TopicBuilder.name(name)
                 .partitions(3)
                 .replicas(1)
                 .build();

@@ -42,6 +42,7 @@ class OrderEventsListenerTests {
             new FleetEvents.Coordinates(new BigDecimal("-41.29"), new BigDecimal("174.78"));
 
     @Autowired private OrderCreatedHandler handler;
+    @Autowired private OrderAssignmentRequestRepository requests;
     @Autowired private FleetCatalogRepository catalog;
     @Autowired private DriverStateRepository driverState;
     @Autowired private JdbcClient jdbc;
@@ -115,6 +116,46 @@ class OrderEventsListenerTests {
                 """).param("orderId", orderId).param("eventId", eventId)
                 .query(Boolean.class).single());
         assertNoOutboxEvent();
+    }
+
+    @Test
+    void pendingOrderGetsOneAssignmentAndOneEventWhenADriverBecomesAvailable() {
+        var listener = new OrderEventsListener(json, handler, assignmentService);
+        listener.receive(orderCreated(orderId.toString()));
+        assertFalse(requests.findDueOrders(100).contains(orderId));
+
+        createFreshDriver();
+        handler.retryPending(orderId);
+        assertNoOutboxEvent();
+
+        makeRetryDue();
+        handler.retryPending(orderId);
+        handler.retryPending(orderId);
+
+        assertEquals(driverId, jdbc.sql("""
+                SELECT a.driver_id
+                FROM order_assignment_requests r
+                JOIN assignments a ON a.id = r.assignment_id
+                JOIN fleet_outbox f ON f.assignment_id = a.id AND f.order_id = r.order_id
+                WHERE r.order_id = :id AND a.status = 'ACTIVE'
+                  AND f.payload ->> 'eventType' = 'DriverAssigned'
+                """).param("id", orderId).query(UUID.class).single());
+    }
+
+    @Test
+    void cancelledOrderIsExcludedFromPendingRecovery() {
+        var listener = new OrderEventsListener(json, handler, assignmentService);
+        listener.receive(orderCreated(orderId.toString()));
+        listener.receive(orderCancelled());
+        makeRetryDue();
+        createFreshDriver();
+
+        assertTrue(requests.findDuePayload(orderId).isPresent());
+        assertFalse(requests.findDueOrders(100).contains(orderId));
+        handler.retryPending(orderId);
+
+        assertNoOutboxEvent();
+        assertTrue(driverAvailable());
     }
 
     @Test
@@ -241,6 +282,14 @@ class OrderEventsListenerTests {
     private boolean driverAvailable() {
         return jdbc.sql("SELECT available FROM drivers WHERE id = :id")
                 .param("id", driverId).query(Boolean.class).single();
+    }
+
+    private void makeRetryDue() {
+        jdbc.sql("""
+                UPDATE order_assignment_requests
+                SET next_attempt_at = clock_timestamp() - INTERVAL '1 second'
+                WHERE order_id = :id
+                """).param("id", orderId).update();
     }
 
     private void createFreshDriver() {

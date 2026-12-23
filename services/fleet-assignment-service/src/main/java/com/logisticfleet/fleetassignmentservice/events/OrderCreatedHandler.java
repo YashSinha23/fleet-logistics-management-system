@@ -40,11 +40,26 @@ class OrderCreatedHandler {
             return;
         }
 
+        attemptAssignment(event);
+    }
+
+    @Transactional
+    public void retryPending(UUID orderId) {
+        assignmentRepository.lockOrder(orderId);
+        if (!assignmentRepository.isCancelled(orderId)) {
+            requests.findDuePayload(orderId)
+                    .map(payload -> json.readValue(payload, OrderCreated.class))
+                    .ifPresent(this::attemptAssignment);
+        }
+    }
+
+    private void attemptAssignment(OrderCreated event) {
         assignments.assignDriver(
                         event.orderId(),
                         event.pickup().latitude().doubleValue(),
                         event.pickup().longitude().doubleValue())
-                .ifPresent(assignment -> recordAssignment(event, assignment));
+                .ifPresentOrElse(assignment -> recordAssignment(event, assignment),
+                        () -> requests.defer(event.orderId()));
     }
 
     private void recordAssignment(OrderCreated order, Assignment assignment) {
