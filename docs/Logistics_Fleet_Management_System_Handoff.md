@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-08 (Asia/Calcutta)
-**Status:** Stages 0–3 and Stage 4 Parts 1–4 are complete. Stage 4 Part 5 is implemented locally and awaiting user verification.
+**Status:** Stages 0–3 and Stage 4 Parts 1–6 are complete. Stage 4 Part 7 is implemented locally and awaiting user verification.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -122,7 +122,7 @@ All events use `eventId` (UUID), `eventType`, `schemaVersion` (initially `1`), a
 | --- | --- | --- | --- |
 | Order | `OrderCreated` | Fleet assignment worker | Start asynchronous assignment. |
 | Order | `OrderCancellationRequested` | Fleet, Simulation | After checkpoint: release an assigned driver and stop movement. |
-| Order | `OrderCancelled` | Fleet, Simulation | First version: record pending-order cancellation; after checkpoint also compensate a racing assignment. |
+| Order | `OrderCancelled` | Fleet, Simulation | Record pending-order cancellation and release a racing Fleet claim. |
 | Fleet | `DriverAssigned` | Order, Simulation | Set order `ASSIGNED` and start the virtual trip. |
 | Fleet | `AssignmentReleased` | Order, Simulation | After checkpoint: confirm driver release and finish assigned-order cancellation. |
 | Fleet | `DriverAvailable` | Fleet pending-order retry worker | Retry pending orders. |
@@ -198,7 +198,15 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Active:** Stage 4, Part 5. Fleet's `fleet-order-consumer` Spring profile consumes v1 `OrderCreated` records in the `fleet-order-assignment-v1` group. Flyway V4 adds `order_assignment_requests` to deduplicate requests and retain unassigned orders for Part 8. Fleet commits the request and any driver claim together before Kafka advances the offset. An unexpected processing error stops the listener and leaves the failed offset available for replay. The user will verify the tests and live flow. Part 6 adds `DriverAssigned` and the Order status transition.
+**Active:** Stage 4, Part 7. A successful pending-order cancellation saves an `OrderCancelled` event in the same Order transaction. Order V4 queues earlier cancellations that have no event. Fleet V6 adds cancellation markers. The existing Fleet consumer group handles both order events. Fleet shares the per-order lock between cancellation and assignment, skips a delayed creation after cancellation, and releases any racing claim once. The user will verify Maven, the live race, and CI. Part 8 adds retries, dead-letter handling, and pending-order recovery.
+
+**Part 7 local check.** A pending order reached Fleet without a claim and was then cancelled. Order published `OrderCancelled` and Fleet recorded the marker. No available demo location met the 90-second freshness rule. The late-`DriverAssigned` check needs a new order with a confirmed `ACTIVE` Fleet claim and the Order result consumer temporarily inactive. Local Surefire reports show seven Fleet order-event tests passed, including release and replay.
+
+**Stage 4 Part 6 completion.** The user confirmed GET returned `ASSIGNED`, the Fleet and Order event IDs matched, and GitHub CI passed.
+
+**Stage 4 Part 6 local evidence.** The reported pending order had reached Fleet without a driver claim. At diagnosis, 99 simulated drivers were available and zero locations met the 90-second freshness rule. After refreshing one available demo driver, a new authenticated Gateway request returned `201 PENDING` and a later GET returned `200 ASSIGNED`. Fleet had one active assignment and a published `DriverAssigned` outbox row. Order recorded the same event ID. The existing pending request remains eligible for the recovery work in Part 8. Local Surefire reports show the Part 6 Fleet and Order tests passed.
+
+**Stage 4 Part 5 evidence.** Commit `bea1748` adds Fleet's profile-enabled `OrderCreated` consumer and the V4 assignment-request table. All four listener tests passed locally. The user confirmed completing the live assignment check, and Backend CI run `51144021572` passed. Fleet retains requests with no eligible driver for Part 8.
 
 **Stage 4 Part 4 evidence.** Commit `40c401b` adds the scheduled outbox publisher, acknowledgement check, and four publisher tests. The user reported completing Part 4. Backend CI run `51109310626` passed.
 
@@ -214,4 +222,4 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **4/9 complete**, with Part 5 awaiting verification. Stages 5–14 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **6/9 complete**, with Part 7 awaiting verification. Stages 5–14 are pending.

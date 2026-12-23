@@ -66,6 +66,7 @@ class OrderApiIntegrationTests {
                 .andExpect(status().isNotFound());
         assertEquals(Order.Status.PENDING,
                 orders.findForCustomer(order.id(), owner).orElseThrow().status());
+        assertEquals(0L, cancellationEvents(order.id()));
 
         mvc.perform(post(url + "/cancel").header(HttpHeaders.AUTHORIZATION, ownerAuth))
                 .andExpect(status().isOk())
@@ -78,6 +79,15 @@ class OrderApiIntegrationTests {
 
         assertEquals(Order.Status.CANCELLED,
                 orders.findForCustomer(order.id(), owner).orElseThrow().status());
+        assertEquals(1L, cancellationEvents(order.id()));
+        assertEquals(order.id().toString(), jdbc.sql("""
+                SELECT payload ->> 'orderId'
+                FROM order_outbox
+                WHERE order_id = :id AND topic = 'orders.events.v1'
+                  AND published_at IS NULL AND payload ->> 'eventType' = 'OrderCancelled'
+                  AND payload ->> 'schemaVersion' = '1'
+                  AND payload ->> 'cancelledAt' = payload ->> 'occurredAt'
+                """).param("id", order.id()).query(String.class).single());
     }
 
     @Test
@@ -96,6 +106,14 @@ class OrderApiIntegrationTests {
 
         assertEquals(Order.Status.ASSIGNED,
                 orders.findForCustomer(order.id(), owner).orElseThrow().status());
+        assertEquals(0L, cancellationEvents(order.id()));
+    }
+
+    private long cancellationEvents(UUID orderId) {
+        return jdbc.sql("""
+                SELECT COUNT(*) FROM order_outbox
+                WHERE order_id = :id AND payload ->> 'eventType' = 'OrderCancelled'
+                """).param("id", orderId).query(Long.class).single();
     }
 
     private String customerAuth(String token, UUID userId) {

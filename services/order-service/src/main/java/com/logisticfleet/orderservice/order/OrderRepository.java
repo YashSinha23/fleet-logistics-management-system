@@ -100,10 +100,28 @@ public class OrderRepository {
                 .list();
     }
 
+    public void applyDriverAssigned(UUID eventId, UUID orderId) {
+        jdbc.sql("""
+                WITH received AS (
+                    INSERT INTO processed_driver_assigned_events (event_id, order_id)
+                    VALUES (:eventId, :orderId)
+                    ON CONFLICT (event_id) DO NOTHING
+                    RETURNING order_id
+                )
+                UPDATE orders
+                SET status = 'ASSIGNED', updated_at = clock_timestamp()
+                FROM received
+                WHERE orders.id = received.order_id AND orders.status = 'PENDING'
+                """)
+                .param("eventId", eventId)
+                .param("orderId", orderId)
+                .update();
+    }
+
     public Optional<Order> cancelPendingForCustomer(UUID orderId, UUID customerId) {
         return jdbc.sql("""
             UPDATE orders
-            SET status = 'CANCELLED', updated_at = CURRENT_TIMESTAMP
+            SET status = 'CANCELLED', updated_at = clock_timestamp()
             WHERE id = :orderId
               AND customer_id = :customerId
               AND status = 'PENDING'

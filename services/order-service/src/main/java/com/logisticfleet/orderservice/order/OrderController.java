@@ -28,10 +28,14 @@ public class OrderController {
 
     private final OrderRepository orders;
     private final OrderCreationService orderCreation;
+    private final OrderCancellationService orderCancellation;
 
-    public OrderController(OrderRepository orders, OrderCreationService orderCreation) {
+    public OrderController(
+            OrderRepository orders, OrderCreationService orderCreation, OrderCancellationService orderCancellation
+    ) {
         this.orders = orders;
         this.orderCreation = orderCreation;
+        this.orderCancellation = orderCancellation;
     }
 
     @PostMapping
@@ -94,7 +98,7 @@ public class OrderController {
             @PathVariable("orderId") UUID orderId
     ) {
         UUID customerId = customerIdFrom(token);
-        Optional<Order> cancelled = orders.cancelPendingForCustomer(orderId, customerId);
+        Optional<Order> cancelled = orderCancellation.cancelPending(orderId, customerId);
 
         if (cancelled.isPresent()) {
             return toResponse(cancelled.get());

@@ -43,6 +43,37 @@ public class AssignmentRepository {
                 .optional();
     }
 
+    public boolean isCancelled(UUID orderId) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM cancelled_orders WHERE order_id = :orderId)")
+                .param("orderId", orderId)
+                .query(Boolean.class)
+                .single();
+    }
+
+    boolean recordCancellation(UUID orderId, UUID eventId, OffsetDateTime cancelledAt) {
+        return jdbc.sql("""
+                INSERT INTO cancelled_orders (order_id, event_id, cancelled_at)
+                VALUES (:orderId, :eventId, :cancelledAt)
+                ON CONFLICT (order_id) DO NOTHING
+                """)
+                .param("orderId", orderId)
+                .param("eventId", eventId)
+                .param("cancelledAt", cancelledAt)
+                .update() == 1;
+    }
+
+    Optional<UUID> releaseActiveDriver(UUID orderId) {
+        return jdbc.sql("""
+                UPDATE assignments
+                SET status = 'RELEASED', ended_at = GREATEST(clock_timestamp(), assigned_at)
+                WHERE order_id = :orderId AND status = 'ACTIVE'
+                RETURNING driver_id
+                """)
+                .param("orderId", orderId)
+                .query(UUID.class)
+                .optional();
+    }
+
     public Optional<LockedDriver> lockAvailableDriver(UUID driverId) {
         return jdbc.sql("""
                 SELECT d.id, l.latitude, l.longitude, l.recorded_at

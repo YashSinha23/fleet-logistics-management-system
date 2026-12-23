@@ -35,6 +35,9 @@ public class AssignmentService {
             double pickupLongitude
     ) {
         assignments.lockOrder(orderId);
+        if (assignments.isCancelled(orderId)) {
+            return Optional.empty();
+        }
 
         var existing = assignments.findActiveByOrderId(orderId);
 
@@ -85,5 +88,14 @@ public class AssignmentService {
         }
 
         return Optional.empty();
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void cancelOrder(UUID orderId, UUID eventId, OffsetDateTime cancelledAt) {
+        assignments.lockOrder(orderId);
+        if (assignments.recordCancellation(orderId, eventId, cancelledAt)) {
+            assignments.releaseActiveDriver(orderId)
+                    .ifPresent(driverId -> driverState.setAvailable(driverId, true));
+        }
     }
 }

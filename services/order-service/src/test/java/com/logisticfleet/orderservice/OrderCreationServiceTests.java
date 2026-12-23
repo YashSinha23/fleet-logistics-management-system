@@ -3,7 +3,9 @@ package com.logisticfleet.orderservice;
 import com.logisticfleet.events.FleetEvents;
 import com.logisticfleet.orderservice.events.OrderOutboxRepository;
 import com.logisticfleet.orderservice.order.Order;
+import com.logisticfleet.orderservice.order.OrderCancellationService;
 import com.logisticfleet.orderservice.order.OrderCreationService;
+import com.logisticfleet.orderservice.order.OrderRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -22,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 
@@ -38,6 +41,12 @@ class OrderCreationServiceTests {
 
     @Autowired
     private OrderCreationService orderCreation;
+
+    @Autowired
+    private OrderCancellationService orderCancellation;
+
+    @Autowired
+    private OrderRepository orders;
 
     @Autowired
     private JdbcClient jdbc;
@@ -107,6 +116,25 @@ class OrderCreationServiceTests {
                 .query(UUID.class)
                 .optional()
                 .isEmpty());
+    }
+
+    @Test
+    void rollsBackCancellationWhenStagingTheEventFails() {
+        Order order = orderCreation.create(customerId, PICKUP, DELIVERY);
+        doAnswer(invocation -> {
+            invocation.callRealMethod();
+            throw new IllegalStateException("Test failure after cancellation event insert");
+        }).when(outbox).append(any(UUID.class), eq(order.id()), anyString(), anyString());
+
+        var failure = assertThrows(IllegalStateException.class,
+                () -> orderCancellation.cancelPending(order.id(), customerId));
+
+        assertEquals("Test failure after cancellation event insert", failure.getMessage());
+        assertEquals(Order.Status.PENDING, orders.findById(order.id()).orElseThrow().status());
+        assertEquals(0L, jdbc.sql("""
+                SELECT COUNT(*) FROM order_outbox
+                WHERE order_id = :id AND payload ->> 'eventType' = 'OrderCancelled'
+                """).param("id", order.id()).query(Long.class).single());
     }
 
     @AfterEach
