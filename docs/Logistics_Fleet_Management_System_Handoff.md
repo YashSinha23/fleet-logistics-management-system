@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-08 (Asia/Calcutta)
-**Status:** Stages 0–3 and Stage 4 Parts 1–7 are complete. Stage 4 Part 8 passed local verification and is awaiting CI confirmation.
+**Status:** Stages 0–3 and Stage 4 Parts 1–8 are complete. Stage 4 Part 9 adds the Kafka end-to-end checks and awaits a local run and CI confirmation.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -198,9 +198,19 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Active:** Stage 4, Part 8. The Order and Fleet Kafka listeners retry technical failures twice at one-second intervals and dead-letter invalid events immediately. The `kafka-topics` profile provisions `orders.events.v1.fleet-assignment.dlt` and `fleet.events.v1.order-assignment.dlt`. A failed dead-letter send leaves the source record eligible for redelivery. Fleet V7 adds `next_attempt_at`, and the opt-in `fleet-pending-order-retry` profile scans for due requests every five seconds and defers unmatched orders by 30 seconds. Assignment retries reuse the same per-order lock and Fleet outbox transaction.
+**Active:** Stage 4, Part 9. `infra/stage4-e2e/verify.ps1` starts packaged Auth, Gateway, Order, and Fleet against disposable PostgreSQL and Kafka. It checks cancellation before and after a Fleet claim, the late Order receipt, automatic assignment, duplicate events, both dead-letter topics, outbox publication after Kafka restarts, and assignment when a driver becomes eligible. Backend CI runs the same script after Maven verify.
 
-**Stage 4 Part 8 local evidence.** Each malformed record reached its consumer's dead-letter topic with the original key, payload, source topic, and JSON parsing exception. A new Gateway order returned `201 PENDING`, and Fleet saved a request with a future retry. After one demo driver's location became fresh within range, GET returned `200 ASSIGNED` in 33 seconds. Fleet had one active assignment and the published `DriverAssigned` event ID matched Order's receipt. The recovery and Fleet listener test reports showed zero failures. CI confirmation is pending.
+**Run Part 9 locally.** Start Docker Desktop. In IntelliJ, open **View → Tool Windows → Maven**, select the root project, and use **Execute Maven Goal** to run `mvn clean verify` as one command. With the existing Auth PEM files under `infra/keys`, run this from the project root in IntelliJ's PowerShell terminal.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\infra\stage4-e2e\verify.ps1 -JavaExe "$env:USERPROFILE\.jdks\openjdk-21.0.2\bin\java.exe"
+```
+
+The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `18082`, and `18090`. Its Compose project exposes PostgreSQL on `15433` and Kafka on `19093`. It stops its test apps and removes its own containers and volumes on exit. App logs remain under `target/stage4-e2e`. Expect `Stage 4 Kafka end-to-end checks passed.` GitHub Actions reports the same check under **Verify the Stage 4 Kafka flow**.
+
+**Stage 4 Part 8 completion.** The user confirmed CI passed for commit `2e1d4e3`. The Order and Fleet Kafka listeners retry technical failures twice at one-second intervals and dead-letter invalid events immediately. The `kafka-topics` profile provisions `orders.events.v1.fleet-assignment.dlt` and `fleet.events.v1.order-assignment.dlt`. A failed dead-letter send leaves the source record eligible for redelivery. Fleet V7 adds `next_attempt_at`, and the opt-in `fleet-pending-order-retry` profile scans for due requests every five seconds and defers unmatched orders by 30 seconds. Assignment retries reuse the same per-order lock and Fleet outbox transaction.
+
+**Stage 4 Part 8 local evidence.** Each malformed record reached its consumer's dead-letter topic with the original key, payload, source topic, and JSON parsing exception. A new Gateway order returned `201 PENDING`, and Fleet saved a request with a future retry. After one demo driver's location became fresh within range, GET returned `200 ASSIGNED` in 33 seconds. Fleet had one active assignment and the published `DriverAssigned` event ID matched Order's receipt. The recovery and Fleet listener test reports showed zero failures.
 
 **Stage 4 Part 7 completion.** The user confirmed the late `DriverAssigned` receipt appeared and GET still returned `CANCELLED`. Commit `77d79b8` passed Backend CI run `51355471240`.
 
@@ -226,4 +236,4 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **7/9 complete**, with Part 8 locally verified and awaiting CI confirmation. Stages 5–14 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **8/9 complete**, with Part 9 awaiting the local Kafka flow and CI. Stages 5–14 are pending.

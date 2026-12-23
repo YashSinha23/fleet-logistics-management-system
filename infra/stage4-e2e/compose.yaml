@@ -1,0 +1,12 @@
+services:
+  postgres:
+    container_name: !reset null
+    ports: !override
+      - "127.0.0.1:15433:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "fleet_admin", "-d", "postgres"]
+  kafka:
+    ports: !override
+      - "127.0.0.1:19093:9092"
+    environment:
+      KAFKA_ADVERTISED_LISTENERS: "INTERNAL://kafka:19092,HOST://localhost:19093"

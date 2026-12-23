@@ -47,3 +47,7 @@ jobs:
       - name: Stop PostgreSQL
         if: always()
         run: docker compose down -v
+
+      - name: Verify the Stage 4 Kafka flow
+        shell: pwsh
+        run: ./infra/stage4-e2e/verify.ps1
