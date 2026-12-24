@@ -1,0 +1,54 @@
+package com.logisticfleet.simulationservice;
+
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+
+import java.util.*;
+
+@Component
+@Profile("simulation-catalog")
+class FleetCatalog implements ApplicationRunner {
+    record Driver(UUID driverId, Point location, boolean available) {}
+    private record Row(UUID driverId, Double latitude, Double longitude, Boolean available) {}
+
+    private final RestClient fleet;
+    private Map<UUID, Driver> drivers = Map.of();
+
+    FleetCatalog(@Value("${FLEET_SERVICE_URL:http://127.0.0.1:8082}") String url,
+                 @Value("${SIMULATION_CATALOG_KEY}") String key) {
+        if (key.isBlank()) throw new IllegalArgumentException("Missing SIMULATION_CATALOG_KEY");
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(2000);
+        factory.setReadTimeout(5000);
+        fleet = RestClient.builder().baseUrl(url).requestFactory(factory)
+                .defaultHeader("X-Simulation-Key", key).build();
+    }
+
+    @Override
+    public void run(ApplicationArguments args) {
+        Row[] rows = fleet.get().uri("/internal/v1/simulated-drivers").retrieve().body(Row[].class);
+        if (rows == null || rows.length == 0) {
+            throw new IllegalStateException("Empty simulated catalog. Start Fleet with fleet-demo.");
+        }
+        var loaded = new HashMap<UUID, Driver>();
+        for (Row row : rows) {
+            var driver = new Driver(Objects.requireNonNull(row.driverId),
+                    new Point(row.latitude, row.longitude), Objects.requireNonNull(row.available));
+            if (loaded.put(driver.driverId(), driver) != null) {
+                throw new IllegalStateException("Duplicate simulated driver");
+            }
+        }
+        drivers = Map.copyOf(loaded);
+        LoggerFactory.getLogger(FleetCatalog.class).info("Loaded {} simulated drivers from Fleet", drivers.size());
+    }
+
+    Map<UUID, Driver> drivers() {
+        return drivers;
+    }
+}

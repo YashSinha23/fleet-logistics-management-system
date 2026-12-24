@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-08 (Asia/Calcutta)
-**Status:** Stages 0–4 are complete. Stage 5 Part 1 is complete. Stage 5 Part 2 is implemented pending user verification.
+**Status:** Stages 0–4 are complete. Stage 5 Parts 1–2 are complete. Part 3 is implemented pending user verification.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -209,7 +209,19 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Next — Stage 5 Part 2 sign-off.** Implementation and focused checks passed. User runs root Maven clean verify and checks Backend CI. Then begin Part 3 with the simulated Fleet catalog API, Tracking storage and Kafka location and milestone contracts.
+**Next — Stage 5 Part 3 verification.** The user confirmed Part 2 Maven and GitHub CI passed. Part 3 code is in place. Await the user's local checks, root clean verify and Backend CI before marking 3/8 complete. Then start Part 4 with DriverAssigned consumption, snapping, movement and Tracking validation.
+
+**Part 3 implementation.** Fleet serves GET /internal/v1/simulated-drivers on 8082 with a local X-Simulation-Key header matching SIMULATION_CATALOG_KEY. Unset or blank configuration denies access. Keep the value private in ignored .env. This local credential does not implement the future Tracking service JWT. The query includes located simulated drivers even if busy, ordered by UUID, and omits personal details. Simulation's optional simulation-catalog profile loads one in-memory snapshot at startup. Missing credentials, failed requests or empty data fail startup with this profile. Availability is a snapshot, not assignment authority.
+
+Tracking runs on 127.0.0.1:8084. Flyway V1 creates driver_location_reports, trip_milestones, tracking_processed_events and tracking_outbox in tracking_db. No worker writes reports or purges them yet. The shared FleetEvents library defines the six v1 records in section 6. Key location events by driverId and milestones by orderId. Order's kafka-topics profile provisions simulation.events.v1 and tracking.events.v1 alongside the existing topics. No new publishers or listeners in Part 3.
+
+**Manual checks**
+
+1. Start Docker Desktop and run `docker compose up -d --wait postgres` at the root. Reload Maven in IntelliJ. Use JDK 21, working directory $PROJECT_DIR$, VM options `-Duser.timezone=UTC -Dspring.config.import=optional:file:./.env[.properties]` on each local run configuration. This imports local credentials without committing them.
+2. Run FleetAssignmentServiceApplication with program argument `--spring.profiles.active=fleet-demo`. In Postman GET http://127.0.0.1:8082/internal/v1/simulated-drivers with No Auth, no body and no parameters. Expect 401 without the header. Add X-Simulation-Key from the local .env using Postman Vault. Expect 200 and 100 distinct driverIds on a standard seed, with latitude, longitude and available. Existing database records can affect the count.
+3. Run SimulationServiceApplication with `--spring.profiles.active=simulation-catalog`. Look for Loaded 100 simulated drivers from Fleet. This verifies the HTTP boundary without direct database access.
+4. Run TrackingServiceApplication without profiles. GET http://127.0.0.1:8084/actuator/health with No Auth, no body or custom headers. Expect UP including db. Check the four tables in tracking_db.public. Empty tables are expected. Kafka and OSRM are unnecessary for these checks.
+5. Root Maven clean verify covers catalog access and filtering, Tracking migration and contract round trips. Check Backend CI including the Stage 4 Kafka regression.
 
 **Part 2 implementation.** In services/simulation-service, pom.xml adds Spring MVC, validation, tests and Boot packaging. SimulationServiceApplication starts a loopback-only app. RoutingController exposes read-only diagnostics. Point validates ranges and formats longitude first for OSRM. OsrmClient checks each waypoint against the configurable 100 m default in application.properties, validates two positive leg distances and durations and splits the full LineString at the snapped pickup. Missing or repeated pickup vertices are rejected as ambiguous. No database, Kafka, driver movement or admin controls yet.
 
@@ -292,4 +304,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **1/8 complete**, with Part 2 implemented pending user verification. Stages 6–14 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **2/8 complete**, with Part 3 implemented pending user verification. Stages 6–14 are pending.

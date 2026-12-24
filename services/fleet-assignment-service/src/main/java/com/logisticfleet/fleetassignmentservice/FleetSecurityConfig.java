@@ -1,6 +1,10 @@
 package com.logisticfleet.fleetassignmentservice;
 
 import jakarta.servlet.DispatcherType;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -20,7 +24,8 @@ public class FleetSecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(
-            HttpSecurity http
+            HttpSecurity http,
+            @Value("${SIMULATION_CATALOG_KEY:}") String catalogKey
     ) throws Exception {
 
         return http
@@ -47,6 +52,14 @@ public class FleetSecurityConfig {
                                 HttpMethod.POST,
                                 "/api/v1/fleet/assignments"
                         ).hasRole("DISPATCHER")
+
+                        .requestMatchers(HttpMethod.GET, "/internal/v1/simulated-drivers")
+                        .access((authentication, context) -> {
+                            String supplied = context.getRequest().getHeader("X-Simulation-Key");
+                            return new AuthorizationDecision(!catalogKey.isBlank() && supplied != null
+                                    && MessageDigest.isEqual(catalogKey.getBytes(StandardCharsets.UTF_8),
+                                            supplied.getBytes(StandardCharsets.UTF_8)));
+                        })
 
                         .anyRequest().denyAll()
                 )

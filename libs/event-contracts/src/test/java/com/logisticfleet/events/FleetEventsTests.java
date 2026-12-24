@@ -68,6 +68,33 @@ class FleetEventsTests {
                 payload.path("straightLineDistanceMeters").decimalValue());
     }
 
+    @Test
+    void simulationAndTrackingEventsRoundTrip() {
+        UUID id = UUID.randomUUID();
+        UUID driver = UUID.randomUUID();
+        UUID assignment = UUID.randomUUID();
+        var lat = PICKUP.latitude();
+        var lon = PICKUP.longitude();
+        roundTrip(new FleetEvents.DriverLocationReported(
+                id, FleetEvents.DRIVER_LOCATION_REPORTED, 1, TIME, driver, lat, lon, TIME),
+                "DriverLocationReported", id);
+        roundTrip(new FleetEvents.DriverLocationUpdated(
+                id, FleetEvents.DRIVER_LOCATION_UPDATED, 1, TIME, driver, lat, lon, TIME),
+                "DriverLocationUpdated", id);
+        roundTrip(new FleetEvents.PickupReached(
+                id, FleetEvents.PICKUP_REACHED, 1, TIME, ORDER_ID, assignment, driver, TIME, lat, lon),
+                "PickupReached", id);
+        roundTrip(new FleetEvents.DeliveryReached(
+                id, FleetEvents.DELIVERY_REACHED, 1, TIME, ORDER_ID, assignment, driver, TIME, lat, lon),
+                "DeliveryReached", id);
+        roundTrip(new FleetEvents.DeliveryStarted(
+                id, FleetEvents.DELIVERY_STARTED, 1, TIME, ORDER_ID, assignment, driver, TIME),
+                "DeliveryStarted", id);
+        roundTrip(new FleetEvents.DeliveryCompleted(
+                id, FleetEvents.DELIVERY_COMPLETED, 1, TIME, ORDER_ID, assignment, driver, TIME),
+                "DeliveryCompleted", id);
+    }
+
     private JsonNode roundTrip(Object event, String eventType, UUID eventId) {
         String encoded = json.writeValueAsString(event);
         JsonNode payload = json.readTree(encoded);
@@ -77,7 +104,13 @@ class FleetEventsTests {
         assertEquals(eventType, payload.path("eventType").asString());
         assertEquals(1, payload.path("schemaVersion").asInt());
         assertEquals(TIME.toString(), payload.path("occurredAt").asString());
-        assertEquals(ORDER_ID.toString(), payload.path("orderId").asString());
+        if (eventType.startsWith("DriverLocation")) {
+            assertFalse(payload.has("orderId"));
+            assertTrue(payload.path("latitude").isNumber());
+            assertEquals(TIME.toString(), payload.path("recordedAt").asString());
+        } else {
+            assertEquals(ORDER_ID.toString(), payload.path("orderId").asString());
+        }
 
         return payload;
     }

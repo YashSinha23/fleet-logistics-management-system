@@ -31,6 +31,16 @@ class KafkaTopicConfiguration {
         return localTopic(FleetEvents.ORDER_ASSIGNMENT_DLT);
     }
 
+    @Bean
+    NewTopic simulationEventsTopic() {
+        return localTopic(FleetEvents.SIMULATION_TOPIC);
+    }
+
+    @Bean
+    NewTopic trackingEventsTopic() {
+        return localTopic(FleetEvents.TRACKING_TOPIC);
+    }
+
     private static NewTopic localTopic(String name) {
         return TopicBuilder.name(name)
                 .partitions(3)
