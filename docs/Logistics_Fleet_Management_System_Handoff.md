@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-08 (Asia/Calcutta)
-**Status:** Stages 0–4 are complete. Stage 5 Part 1 adds local OSRM routing for Manhattan and awaits the first local route check.
+**Status:** Stages 0–4 are complete. Stage 5 Part 1 is complete. Stage 5 Part 2 is implemented pending user verification.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -50,7 +50,7 @@ The first assignment implementation is directly callable through Fleet and Assig
 ### Current repository reality (inspection on 2026-12-08)
 
 - Root `../pom.xml` uses Spring Boot parent `4.2.0`, Java 21, Maven group `com.logisticfleet`, and six modules: API Gateway, Auth, Order, Fleet and Assignment, Tracking, and Simulation. The root Maven `clean verify` built all six modules and ran Order's database-backed context test successfully. The user reported the Order health endpoint returning `UP`.
-- Order Service has a Spring Boot application and `GET /api/v1/orders/health` under Java package `com.logisticfleet.orderservice` in main and test sources. It has JDBC, Flyway, the PostgreSQL driver, datasource configuration, and `V1__create_orders.sql`; Flyway applied version 1 to `order_db`. Its test profile imports the ignored local `.env` file when present; CI supplies database credentials through job environment variables. Maven Surefire runs the test JVM in UTC to avoid the local PostgreSQL rejection of `Asia/Calcutta`. Order entity/repository and business endpoints are not implemented. Auth Service is now a working Spring Boot module with its own database, users migration, registration, login, JWT signing, JWKS, and tests. Fleet, Tracking, and Simulation remain POM-only skeletons.
+- Order Service has a Spring Boot application and `GET /api/v1/orders/health` under Java package `com.logisticfleet.orderservice` in main and test sources. It has JDBC, Flyway, the PostgreSQL driver, datasource configuration, and `V1__create_orders.sql`; Flyway applied version 1 to `order_db`. Its test profile imports the ignored local `.env` file when present; CI supplies database credentials through job environment variables. Maven Surefire runs the test JVM in UTC to avoid the local PostgreSQL rejection of `Asia/Calcutta`. Order entity/repository and business endpoints are not implemented. Auth Service is now a working Spring Boot module with its own database, users migration, registration, login, JWT signing, JWKS, and tests. At that checkpoint Fleet, Tracking and Simulation were POM-only skeletons.
 - The Gateway uses Spring Cloud Gateway Server Web MVC on port 8090. It forwards Auth registration, login, JWKS, and the protected Order health request. It validates tokens with Auth's public RSA key and maps the JWT `role` claim to Spring Security authorities. Commit `9fe6112` allows `CUSTOMER`, `DISPATCHER`, and `ADMIN` to reach Order health. On 2026-12-14, the demo customer received `200` and `order-service UP`, a missing or malformed bearer token returned `401`, and public JWKS returned `200`. A Gateway test confirmed `403` for an authenticated request without an allowed role.
 - Git `main` tracks `origin/main` at `YashSinha23/fleet-logistics-management-system`. Commit `c827fc2` contains the Order datasource and migration; commit `951e451` added CI; commit `4dc0769` adds Auth registration and verified JWT login. The user reported a green GitHub Actions run for `4dc0769` on 2026-12-08. The working tree was clean before this documentation update.
 - Root `../compose.yaml` and `../infra/postgres/init/01-create-databases.sh` start one PostgreSQL 17 container with `auth_db`, `order_db`, `fleet_assignment_db`, and `tracking_db`, each with its own role. Host port `5433` maps to container port `5432` because Windows denied a bind on host port `5432`. A local ignored `../.env` supplies unique generated passwords; `../.env.example` is the tracked template. On 2026-12-06, the container was healthy, all four database owners matched, each service role could connect to its own database, and cross-service `CONNECT` privileges were absent.
@@ -209,7 +209,29 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Active — Stage 5 Part 1.** The `routing` Compose profile serves OSRM 6.0.0 on `127.0.0.1:5000`. The setup script downloads BBBike's New York OpenStreetMap extract once and prepares a car-routing graph using OSRM's Multi-Level Dijkstra pipeline. The downloaded snapshot and generated graph live under ignored `infra/osrm/data/`.
+**Next — Stage 5 Part 2 sign-off.** Implementation and focused checks passed. User runs root Maven clean verify and checks Backend CI. Then begin Part 3 with the simulated Fleet catalog API, Tracking storage and Kafka location and milestone contracts.
+
+**Part 2 implementation.** In services/simulation-service, pom.xml adds Spring MVC, validation, tests and Boot packaging. SimulationServiceApplication starts a loopback-only app. RoutingController exposes read-only diagnostics. Point validates ranges and formats longitude first for OSRM. OsrmClient checks each waypoint against the configurable 100 m default in application.properties, validates two positive leg distances and durations and splits the full LineString at the snapped pickup. Missing or repeated pickup vertices are rejected as ambiguous. No database, Kafka, driver movement or admin controls yet.
+
+**Repeat the checks**
+
+1. In IntelliJ, open Fleet, select Maven → Reload All Maven Projects and use JDK 21. In Terminal run `docker compose --profile routing up -d osrm`. This reuses the Part 1 road graph.
+2. Double Shift → SimulationServiceApplication → Run main. Wait for port 8085. This starts the Java adapter independently of other services.
+3. In Postman use No Auth, no query parameters and base URL `http://127.0.0.1:8085/api/v1/simulation`. GET /health with no body should return 200 and UP. This checks the process alone.
+4. POST /snap with Body → raw → JSON (Content-Type application/json) and {"latitude":40.7527,"longitude":-73.9842}. Expect 200 with the road point and offset. Latitude 91 should return 400 before routing.
+5. POST /route with the same settings and the following JSON. Expect 200 with three snaps and toPickup and toDelivery, each containing distanceMeters, durationSeconds and geometry. Check the shared pickup vertex for continuous future movement.
+
+```json
+{
+  "driverStart": {"latitude":40.7580,"longitude":-73.9800},
+  "pickup": {"latitude":40.7527,"longitude":-73.9842},
+  "delivery": {"latitude":40.7484,"longitude":-73.9857}
+}
+```
+
+**Observed checks.** Java 21 module test passed all four OsrmClientTest cases using a local stub. Live smoke test on temporary port 18085 returned UP, invalid latitude 400, unreachable OSRM 503 and live snap and route 200 (pickup offset 29.26 m). Simulation test process stopped. NoRoute, NoSegment and excess snap distance map to 422. Bad upstream geometry maps to 502.
+
+**Stage 5 Part 1 completion.** The user reported completing the local OSRM checks. Commit `dc06a95` passed Backend CI run `51649730888`. The `routing` Compose profile serves OSRM 6.0.0 on `127.0.0.1:5000`. The setup script downloads BBBike's New York OpenStreetMap extract once and prepares a car-routing graph using OSRM's Multi-Level Dijkstra pipeline. The downloaded snapshot and generated graph live under ignored `infra/osrm/data/`.
 
 **Run Stage 5 Part 1 locally.** Start Docker Desktop. From the Fleet project root in IntelliJ's PowerShell terminal, run:
 
@@ -270,4 +292,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **0/8 verified**, with Part 1 ready for a local route check. Stages 6–14 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **1/8 complete**, with Part 2 implemented pending user verification. Stages 6–14 are pending.
