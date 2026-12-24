@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-08 (Asia/Calcutta)
-**Status:** Stages 0–3 and Stage 4 Parts 1–8 are complete. Stage 4 Part 9 adds the Kafka end-to-end checks and awaits a local run and CI confirmation.
+**Status:** Stages 0–4 are complete. Stage 5 Part 1 adds local OSRM routing for Manhattan and awaits the first local route check.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -181,6 +181,17 @@ These are **planned work**, not implemented functionality. Week numbers through 
 8. Add bounded technical retries, dead-letter handling, and separate recovery for pending orders that have no eligible driver.
 9. Verify automatic assignment, duplicates, cancellation races, broker recovery, dead-letter handling, and the Kafka-backed flow in CI.
 
+### Stage 5 working sequence
+
+1. Prepare the New York road graph in local OSRM and verify Manhattan road snapping and a two-leg route.
+2. Start the Simulation Service and add a typed OSRM client that validates coordinates, snap distance, road geometry, and routing failures.
+3. Expose the simulated Fleet catalog to Simulation. Set up Tracking storage and the Kafka contracts for location reports and milestones.
+4. Start trips from `DriverAssigned`, move along both road geometries, report idle heartbeats and trip milestones, and project positions and status into Tracking and Fleet.
+5. Persist labelled synthetic trip summaries and keep prediction-time features separate from observed outcomes.
+6. Build a minimal React map with driver positions, road routes, pickup and delivery markers, and trip status.
+7. Agree on the alert rules and notification channel, then send notifications from confirmed Tracking events.
+8. Run an end-to-end trip, verify recovery and duplicate handling, and inspect the map and completed trip record.
+
 The learning sequence is: PostgreSQL transactions/locking, Docker/Compose, Kafka/consumer groups/outbox, resilience/idempotency, Redis, Python ML tools, then Kubernetes and observability. Teach these with project-specific examples as each stage requires them.
 
 ## 8. Remaining decisions and practical limits
@@ -198,7 +209,30 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Active:** Stage 4, Part 9. `infra/stage4-e2e/verify.ps1` starts packaged Auth, Gateway, Order, and Fleet against disposable PostgreSQL and Kafka. It checks cancellation before and after a Fleet claim, the late Order receipt, automatic assignment, duplicate events, both dead-letter topics, outbox publication after Kafka restarts, and assignment when a driver becomes eligible. Backend CI runs the same script after Maven verify.
+**Active — Stage 5 Part 1.** The `routing` Compose profile serves OSRM 6.0.0 on `127.0.0.1:5000`. The setup script downloads BBBike's New York OpenStreetMap extract once and prepares a car-routing graph using OSRM's Multi-Level Dijkstra pipeline. The downloaded snapshot and generated graph live under ignored `infra/osrm/data/`.
+
+**Run Stage 5 Part 1 locally.** Start Docker Desktop. From the Fleet project root in IntelliJ's PowerShell terminal, run:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\infra\osrm\prepare.ps1
+docker compose --profile routing up -d osrm
+docker compose --profile routing ps osrm
+```
+
+Send these two `GET` requests in Postman with **No Auth** and **Body → none**. OSRM coordinates use longitude first.
+
+```text
+http://127.0.0.1:5000/nearest/v1/driving/-73.9842,40.7527?number=1
+http://127.0.0.1:5000/route/v1/driving/-73.9800,40.7580;-73.9842,40.7527;-73.9857,40.7484?overview=full&geometries=geojson
+```
+
+Both responses should be `200 OK` with `code: Ok`. The nearest response shows the snapped location and its distance from the input in metres. The route carries two legs, positive road distance and travel time, and a GeoJSON `LineString` through start, pickup, and delivery.
+
+Map data © OpenStreetMap contributors, available under the ODbL. [OpenStreetMap attribution and license](https://www.openstreetmap.org/copyright) · [BBBike New York extract](https://download.bbbike.org/osm/bbbike/NewYork/)
+
+**Stage 4 Part 9 completion.** Backend CI run `51394425262` passed for commit `ff9afea`. The first run passed Maven and failed before starting Kafka because the runner joined multiple Java executables into one path. The fix selects the first executable on `PATH` and still accepts an explicit `-JavaExe`.
+
+`infra/stage4-e2e/verify.ps1` starts packaged Auth, Gateway, Order, and Fleet against disposable PostgreSQL and Kafka. It checks both cancellation paths, automatic assignment, duplicate events, both dead-letter topics, outbox publication after Kafka restarts, and retry when a driver becomes eligible. Backend CI runs it after Maven verify.
 
 **Run Part 9 locally.** Start Docker Desktop. In IntelliJ, open **View → Tool Windows → Maven**, select the root project, and use **Execute Maven Goal** to run `mvn clean verify` as one command. With the existing Auth PEM files under `infra/keys`, run this from the project root in IntelliJ's PowerShell terminal.
 
@@ -236,4 +270,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **8/9 complete**, with Part 9 awaiting the local Kafka flow and CI. Stages 5–14 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **0/8 verified**, with Part 1 ready for a local route check. Stages 6–14 are pending.

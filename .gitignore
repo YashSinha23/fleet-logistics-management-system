@@ -16,5 +16,8 @@ application-local.yaml
 # Local Auth signing keys
 /infra/keys/
 
+# Downloaded map data and generated OSRM graph
+/infra/osrm/data/
+
 # Logs
 *.log

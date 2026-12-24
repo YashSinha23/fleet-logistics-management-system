@@ -51,6 +51,23 @@ services:
       retries: 10
       start_period: 20s
 
+  osrm:
+    image: &osrm-image ghcr.io/project-osrm/osrm-backend:v6.0.0
+    profiles: [ "routing" ]
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - ./infra/osrm/data:/data:ro
+    command: ["osrm-routed", "--algorithm", "mld", "/data/graph/NewYork.osrm"]
+
+  osrm-prepare:
+    image: *osrm-image
+    profiles: [ "routing-setup" ]
+    volumes:
+      - ./infra/osrm/data:/data
+      - ./infra/osrm/prepare-graph.sh:/prepare-graph.sh:ro
+    entrypoint: ["/bin/sh", "/prepare-graph.sh"]
+
 volumes:
   postgres_data:
   kafka_data:
