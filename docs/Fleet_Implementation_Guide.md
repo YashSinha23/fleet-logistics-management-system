@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the working implementation through Stage 5 Part 7. This guide is self-contained. The separate Logistics_Fleet_Management_System_Handoff.md tracks the roadmap, run configurations and verification steps.
+This guide covers the working implementation through Stage 5 Part 8. This guide is self-contained. The separate Logistics_Fleet_Management_System_Handoff.md tracks the roadmap, run configurations and verification steps.
 
 ## The short explanation
 
@@ -217,6 +217,17 @@ The monitor detects missing updates, which can also be caused by Kafka lag. It r
 ### Part 7 local evidence
 
 Six focused Tracking tests passed, covering schema startup, milestone ordering, duplicate notices and repeated stale-position episodes. In an isolated Gateway run, order da841c9f was assigned before Simulation started. After the stale threshold, the dispatcher inbox showed one alert. Starting Simulation brought in fresh reports and resolved the original alert. It disappeared from the default list and remained with a resolution timestamp in history. After delivery, the owning customer saw exactly PARCEL_DELIVERED and PARCEL_PICKED_UP. A different customer saw neither. Anonymous access returned 401, both cross-role checks returned 403 and invalid page size returned 400. The run used the existing OSRM graph and disposable Kafka and PostgreSQL. Root Maven verification and CI are separate. The handoff contains the complete testing guide.
+
+## 8. What recovers when Tracking stops
+
+Run `./infra/stage4-e2e/verify.ps1 -Stage5` from PowerShell after packaging with Java 21, with Docker, local Auth keys and Manhattan OSRM on port 5000. The launcher uses isolated databases and a fresh broker. The trip scenario lives in infra/stage5-e2e/trip.ps1.
+
+1. After all 100 simulated drivers report, the script stops Tracking and creates a customer order. Fleet still assigns it. Simulation obtains the route and keeps moving. The map reads Simulation's position alongside Order's status, so a driver at pickup can still appear as heading to pickup until Tracking catches up.
+2. Kafka retains the arrival during the outage. Tracking rejoins tracking-reports-v1 and processes the backlog. The accepted milestones produce notices and outbox events. Order advances to delivery and Fleet frees the driver. Simulation remains alive throughout. Restarting Simulation mid-trip still loses its in-memory route.
+3. The script reconstructs pickup and delivery envelopes from stored milestones. It sends both with their original IDs, then repeats them with fresh IDs on the same order key. Tracking rejects known IDs using tracking_processed_events. For new IDs it recognizes the existing assignment and milestone before validating the now-closed assignment. The last fresh ID must appear in the processed table before the script checks counts. This prevents an early pass while the replay is still queued.
+4. The script checks the authenticated map and inbox APIs, then joins the summary to features and outcomes by trip_id. The browser inspection is a separate manual check. Simulated duration includes generated delays and differs from wall-clock test time. The durable summary remains independent of the short-lived map snapshot.
+
+**Part 8 local evidence.** Order 76b54a09 reached pickup while Tracking was stopped and Order remained ASSIGNED. After restart the order reached DELIVERED, the assignment was COMPLETED and its driver was available. Four replayed reports left two milestones, two order-keyed outbox entries, two customer notices and one SIMULATED summary. The joined feature and outcome views showed 2,157.1 m, 267.8 estimated seconds and 484.39 simulated seconds. In a separate Chrome check during the run, the existing map showed Delivered, 2.16 km, both route legs and three markers. At arrival the truck covers the destination pin. No frontend files changed.
 
 ## How to continue this guide
 

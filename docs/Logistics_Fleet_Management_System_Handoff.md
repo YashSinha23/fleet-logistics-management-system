@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
-**Last updated:** 2026-12-08 (Asia/Calcutta)
-**Status:** Stages 0–4 are complete. Stage 5 Parts 1–6 are complete. Part 7 passed local verification and awaits root Maven and Backend CI.
+**Last updated:** 2026-12-25 (Asia/Calcutta)
+**Status:** Stages 0–4 are complete. Stage 5 Parts 1–7 are complete. Part 8 passed local verification and awaits root Maven and Backend CI.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -215,7 +215,25 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Next — Stage 5 Part 7 Maven and CI sign-off.** The user confirmed Part 6 Maven and CI passed. Part 7 implements the approved API inbox. Local tests passed. Run root Maven clean verify and confirm Backend CI before marking 7/8 and moving to Part 8. Frontend edits require the user's go-ahead.
+**Next — Stage 5 Part 8 sign-off.** The user confirmed root Maven and Backend CI passed for Part 7. After Part 8 passes both, mark Stage 5 complete and begin Stage 6 (Redis and resilience). Ask before any frontend changes.
+
+### Stage 5 Part 8 — Delivery and Tracking recovery
+
+The new `-Stage5` switch runs `infra/stage5-e2e/trip.ps1` through the existing Stage 4 launcher. Omitting it still selects Stage 4. This is a local integration exercise with real Kafka, PostgreSQL and OSRM. A green Maven build alone does not run it.
+
+1. Start Docker Desktop. Use the Part 1 Manhattan graph and local Auth PEM pair in infra/keys. Reserve ports 15433, 19093, 18080–18082, 18084–18085 and 18090. Ordinary Fleet containers can stay up.
+2. In IntelliJ choose Maven → Execute Maven Goal on the root project and run `mvn clean verify` with JDK 21. This rebuilds all six executable jars. In Terminal (PowerShell, repository root) run
+
+```powershell
+docker compose --profile routing up -d --wait osrm
+.\infra\stage4-e2e\verify.ps1 -Stage5 -JavaExe "$HOME\.jdks\openjdk-21.0.2\bin\java.exe"
+```
+
+3. Adjust the Java path for another installation. The script starts disposable PostgreSQL and Kafka, then Auth, Order, Fleet and Gateway, registers a customer and starts Tracking and Simulation with the Part 6 workers. No manual Postman token or IntelliJ service launch is needed.
+4. Expect pickup while Tracking is offline, recovery to DELIVERED, a released driver, two notices and one SIMULATED summary with road distance and both durations. Look for `Stage 5 trip checks passed.` and a clean exit. If a wait fails, inspect target/stage5-e2e/<run-id> before cleaning Maven. Check OSRM and Fleet catalog startup for missing reports, then Tracking and Order logs for a stalled delivery.
+5. The launcher stops its children and removes only its disposable Compose project and volumes in finally. OSRM stays running. For an optional visual check against the ordinary stack follow Part 6 with a fresh customer order and check both route legs, three pins and Delivered. Use Part 7 for the inbox and role checks. Test accounts from the script disappear at teardown.
+
+**Part 8 local evidence.** Order 76b54a09 reached pickup while Tracking was stopped and Order remained ASSIGNED. After restart the order reached DELIVERED, the assignment was COMPLETED and its driver was available. Four replayed reports left two milestones, two order-keyed outbox entries, two customer notices and one SIMULATED summary. The joined feature and outcome views showed 2,157.1 m, 267.8 estimated seconds and 484.39 simulated seconds. In a separate Chrome check during the run, the existing map showed Delivered, 2.16 km, both route legs and three markers. At arrival the truck covers the destination pin. No frontend files changed.
 
 ### Stage 5 Part 7 — Notification inbox
 
@@ -253,7 +271,7 @@ docker compose --profile kafka --profile routing up -d --wait postgres kafka osr
 7. With the first customer token, poll GET /api/v1/orders/{id} until DELIVERED. Expect PARCEL_DELIVERED and PARCEL_PICKED_UP, newest first, from GET /api/v1/inbox/notifications. With the second customer token the order's notices are absent. Stop the disposable test stack when finished. Use the usual run configurations for the live demo.
 8. Run root Maven clean verify and check Backend CI. The tests cover duplicate notices, stale episode recovery and failed Fleet reads.
 
-**Part 7 local evidence.** Java 21 compiled the changed services directly. All six focused Tracking JUnit tests passed against disposable PostgreSQL. A live run through Gateway used all six services, isolated Kafka and PostgreSQL, and the existing OSRM graph. Test order da841c9f reached ASSIGNED while Simulation was held. One stale alert opened and kept the same ID across scans. Simulation started, the alert resolved on fresh reports and the same row remained in history. The order reached DELIVERED. The owning customer received exactly two notices in delivery-then-pickup order. The second customer saw neither. Anonymous access returned 401, both role mismatches returned 403 and size=101 returned 400. The disposable stack was removed. The full Maven check and push remain with the user.
+**Part 7 local evidence.** Java 21 compiled the changed services directly. All six focused Tracking JUnit tests passed against disposable PostgreSQL. A live run through Gateway used all six services, isolated Kafka and PostgreSQL, and the existing OSRM graph. Test order da841c9f reached ASSIGNED while Simulation was held. One stale alert opened and kept the same ID across scans. Simulation started, the alert resolved on fresh reports and the same row remained in history. The order reached DELIVERED. The owning customer received exactly two notices in delivery-then-pickup order. The second customer saw neither. Anonymous access returned 401, both role mismatches returned 403 and size=101 returned 400. The disposable stack was removed. The user subsequently confirmed Maven and CI passed.
 
 ### Stage 5 Part 6 — React tracking map
 
@@ -452,4 +470,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **6/8 complete**, with Part 7 locally verified pending root Maven and Backend CI. Stages 6–14 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stages 6–14 are pending.

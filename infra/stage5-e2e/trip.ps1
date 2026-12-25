@@ -1,0 +1,67 @@
+# Dot-sourced by verify.ps1 -Stage5 inside its process and Compose cleanup scope.
+Start-App 'tracking-service' 18084 'trip-workers'
+Start-App 'simulation-service' 18085 'trip-workers'
+Wait-For 'Tracking startup' { Test-Http 'http://127.0.0.1:18084/actuator/health' } 120 | Out-Null
+Wait-For 'simulated driver reports' {
+    (Read-Database tracking_db 'SELECT count(distinct driver_id) FROM driver_location_reports') -eq '100'
+} 120 | Out-Null
+Stop-App 'tracking-service'
+Copy-Item "$logDir/tracking-service.log" "$logDir/tracking-before-stop.log"
+
+$pickup = @{ address = 'Midtown'; latitude = 40.758; longitude = -73.98 }
+$orderId = New-PendingOrder
+$mapPath = "/api/v1/tracking/$orderId"
+Write-Host "Tracking stopped. Waiting for pickup on the live map for $orderId."
+$view = Wait-For 'arrival while Tracking is offline' {
+    $snapshot = Invoke-Api GET $mapPath 200
+    if ($snapshot.trip.progress -ge 1) { $snapshot }
+} 240
+Assert-Condition ($view.order.status -eq 'ASSIGNED') 'Order advanced without Tracking.'
+Assert-Condition ($view.trip.toPickup.Count -ge 2 -and $view.trip.toDelivery.Count -ge 2 -and
+    $null -ne $view.trip.position) 'Missing map geometry or position.'
+Assert-Condition ((Read-Database tracking_db "SELECT count(*) FROM trip_milestones WHERE order_id='$orderId'") -eq '0') 'Unexpected persisted arrival.'
+Write-Host 'PASS: live route reached pickup while Order remained ASSIGNED. Restarting Tracking.'
+Start-App 'tracking-service' 18084 'trip-workers'
+Wait-For 'delivery after Tracking restart' {
+    $snapshot = Invoke-Api GET $mapPath 200
+    $snapshot.order.status -eq 'DELIVERED' -and $snapshot.trip.progress -eq 2
+} 300 | Out-Null
+Wait-For 'completed assignment and available driver' {
+    (Read-Database $fleetDb "SELECT a.status || '|' || d.available::text FROM assignments a JOIN drivers d ON d.id=a.driver_id WHERE a.order_id='$orderId'") -eq 'COMPLETED|true'
+} | Out-Null
+Write-Host 'PASS: Tracking recovered, order delivered and driver released.'
+
+# Rebuild valid envelopes with original IDs, then fresh IDs for the same stops.
+# The last fresh ID is a processing barrier on the same Kafka partition.
+$marker = [guid]::NewGuid().ToString()
+$messages = @(Read-Database tracking_db @"
+SELECT json_build_object('eventId', CASE WHEN n=1 THEN event_id
+    WHEN milestone='DeliveryReached' THEN '$marker'::uuid ELSE gen_random_uuid() END,
+    'orderId',order_id,'driverId',driver_id,'assignmentId',assignment_id,
+    'eventType',milestone,'schemaVersion',1,'occurredAt',reached_at,
+    'reachedAt',reached_at,'latitude',latitude,'longitude',longitude)
+FROM trip_milestones CROSS JOIN generate_series(1,2) AS n
+WHERE order_id='$orderId' ORDER BY n, milestone DESC
+"@)
+Assert-Condition ($messages.Count -eq 4) 'Expected two milestones to replay.'
+Publish-Events 'simulation.events.v1' $orderId $messages
+Wait-For 'duplicate reports to be consumed' {
+    (Read-Database tracking_db "SELECT count(*) FROM tracking_processed_events WHERE event_id='$marker'") -eq '1'
+} | Out-Null
+$counts = Read-Database tracking_db @"
+SELECT (SELECT count(*) FROM trip_milestones WHERE order_id='$orderId'),
+       (SELECT count(*) FROM tracking_outbox WHERE event_key='$orderId'),
+       (SELECT count(*) FROM synthetic_trip_summaries WHERE order_id='$orderId')
+"@
+Assert-Condition ($counts -eq '2|2|1') "Unexpected milestones, outbox and summary counts: $counts"
+$summary = Read-Database tracking_db @"
+SELECT s.data_source, f.road_meters, f.estimated_seconds, o.actual_seconds
+FROM synthetic_trip_summaries s JOIN synthetic_trip_features f USING(trip_id)
+JOIN synthetic_trip_outcomes o USING(trip_id) WHERE s.order_id='$orderId'
+"@
+Assert-Condition ($summary -like 'SIMULATED|*') 'Missing synthetic features or outcome.'
+$notices = Invoke-Api GET '/api/v1/inbox/notifications' 200
+Assert-Condition ($notices.Count -eq 2 -and $notices[0].orderId -eq $orderId -and
+    $notices[1].orderId -eq $orderId -and ($notices.type -join ',') -eq 'PARCEL_DELIVERED,PARCEL_PICKED_UP') 'Unexpected customer inbox.'
+Write-Host "PASS: replay left two notices and one summary (source|metres|estimate seconds|actual seconds): $summary"
+Write-Host 'Stage 5 trip checks passed.'

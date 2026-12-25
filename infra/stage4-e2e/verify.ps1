@@ -1,10 +1,11 @@
-param([string] $JavaExe)
+param([string] $JavaExe, [switch] $Stage5)
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $runId = [guid]::NewGuid().ToString('N').Substring(0, 10)
-$project = "fleet-stage4-$runId"
-$logDir = Join-Path $root "target/stage4-e2e/$runId"
+$stage = if ($Stage5) { "stage5" } else { "stage4" }
+$project = "fleet-$stage-$runId"
+$logDir = Join-Path $root "target/$stage-e2e/$runId"
 $services = @{}
 $gateway = 'http://127.0.0.1:18090'
 $fleetDb = 'fleet_assignment_db'
@@ -27,6 +28,10 @@ $mainClasses = @{
     'order-service' = 'com/logisticfleet/orderservice/OrderServiceApplication'
     'fleet-assignment-service' = 'com/logisticfleet/fleetassignmentservice/FleetAssignmentServiceApplication'
     'api-gateway' = 'com/logisticfleet/gateway/ApiGatewayApplication'
+}
+if ($Stage5) {
+    $mainClasses['tracking-service'] = 'com/logisticfleet/trackingservice/TrackingServiceApplication'
+    $mainClasses['simulation-service'] = 'com/logisticfleet/simulationservice/SimulationServiceApplication'
 }
 if ($PSVersionTable.PSEdition -eq 'Desktop') {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -93,6 +98,9 @@ function Start-App([string] $Name, [int] $Port, [string] $Profiles = 'e2e', [str
         RedirectStandardOutput = Join-Path $logDir "$Name.log"
         RedirectStandardError = Join-Path $logDir "$Name-stderr.log"
         PassThru = $true
+    }
+    if ($Stage5) {
+        $processOptions.ArgumentList = @('-Xmx320m', '-XX:ActiveProcessorCount=3') + $processOptions.ArgumentList
     }
     if ($env:OS -eq 'Windows_NT') { $processOptions.WindowStyle = 'Hidden' }
     $services[$Name] = Start-Process @processOptions
@@ -225,6 +233,20 @@ $testEnv = @{
     ORDER_SERVICE_URL = 'http://127.0.0.1:18080'
     KAFKA_BOOTSTRAP_SERVERS = 'localhost:19093'
 }
+if ($Stage5) {
+    $testEnv += @{
+        TRACKING_DB_URL = 'jdbc:postgresql://127.0.0.1:15433/tracking_db'
+        TRACKING_DB_USER = 'tracking_app'
+        TRACKING_SERVICE_KEY = [guid]::NewGuid().ToString('N')
+        SIMULATION_CATALOG_KEY = [guid]::NewGuid().ToString('N')
+        FLEET_SERVICE_URL = 'http://127.0.0.1:18082'
+        TRACKING_SERVICE_URL = 'http://127.0.0.1:18084'
+        SIMULATION_SERVICE_URL = 'http://127.0.0.1:18085'
+    }
+    $fleetProfiles += ',fleet-outbox-publisher,trip-workers'
+}
+$orderProfiles = 'order-outbox-publisher,order-assignment-consumer,kafka-topics'
+if ($Stage5) { $orderProfiles += ',trip-workers' }
 $savedEnv = @{}
 foreach ($name in $testEnv.Keys) {
     $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name)
@@ -235,7 +257,7 @@ try {
     Write-Host "Starting disposable Compose project $project. App logs are in $logDir."
     Invoke-Compose -Arguments @('up', '-d', '--wait', '--wait-timeout', '120', 'postgres', 'kafka') | Out-Null
     Start-App 'auth-service' 18081 'e2e' @('--auth.jwt.issuer=http://localhost:18081')
-    Start-App 'order-service' 18080 'order-outbox-publisher,order-assignment-consumer,kafka-topics' @('--spring.kafka.admin.fail-fast=true')
+    Start-App 'order-service' 18080 $orderProfiles @('--spring.kafka.admin.fail-fast=true')
     Start-App 'fleet-assignment-service' 18082 $fleetProfiles
     Start-App 'api-gateway' 18090
     Wait-For 'Gateway and Fleet to become healthy' {
@@ -249,6 +271,11 @@ try {
     Invoke-Api 'POST' '/api/v1/auth/register' 201 $credentials | Out-Null
     $token = (Invoke-Api 'POST' '/api/v1/auth/login' 200 $credentials).accessToken
     Assert-Condition ([bool]$token) 'Auth did not issue a customer token.'
+
+    if ($Stage5) {
+        . (Join-Path $root 'infra/stage5-e2e/trip.ps1')
+        return
+    }
 
     Write-Host 'Checking cancellation while Fleet has a claim and its outcome is delayed.'
     Read-Database $fleetDb 'UPDATE drivers SET available=FALSE;' | Out-Null
