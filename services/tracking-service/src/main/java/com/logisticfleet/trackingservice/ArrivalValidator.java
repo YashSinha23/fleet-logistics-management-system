@@ -36,21 +36,34 @@ class ArrivalValidator {
 
     private record Token(String accessToken, String tokenType, String expiresAt) {}
     private record Assignment(UUID orderId, UUID driverId, String status, OffsetDateTime assignedAt) {}
-    private record Order(String status, UUID assignmentId, UUID driverId, double pickupLatitude,
+    private record Order(String status, UUID customerId, UUID assignmentId, UUID driverId, double pickupLatitude,
                          double pickupLongitude, double deliveryLatitude, double deliveryLongitude,
                          OffsetDateTime createdAt) {}
 
-    TripSummary validate(TripMessage event, boolean pickup) {
-        var token = auth.post().uri("/internal/v1/tracking-token").header("X-Tracking-Key", secret)
-                .retrieve().body(Token.class);
+    record ActiveAssignment(UUID assignmentId, UUID orderId, UUID driverId, OffsetDateTime assignedAt) {}
+    record AcceptedArrival(UUID customerId, TripSummary summary) {}
+
+    ActiveAssignment[] activeAssignments() {
+        String token = serviceToken();
+        return java.util.Objects.requireNonNull(fleet.get().uri("/internal/v1/assignments/active-simulated")
+                .headers(h -> h.setBearerAuth(token)).retrieve().body(ActiveAssignment[].class));
+    }
+
+    private String serviceToken() {
+        return auth.post().uri("/internal/v1/tracking-token").header("X-Tracking-Key", secret)
+                .retrieve().body(Token.class).accessToken();
+    }
+
+    AcceptedArrival validate(TripMessage event, boolean pickup) {
+        String token = serviceToken();
         var assignment = fleet.get().uri("/internal/v1/assignments/{id}", event.assignmentId())
-                .headers(h -> h.setBearerAuth(token.accessToken())).retrieve().body(Assignment.class);
+                .headers(h -> h.setBearerAuth(token)).retrieve().body(Assignment.class);
         if (!event.orderId().equals(assignment.orderId()) || !event.driverId().equals(assignment.driverId())
                 || !"ACTIVE".equals(assignment.status()) || event.reachedAt().isBefore(assignment.assignedAt().toInstant()))
             throw new IllegalArgumentException("Inactive or mismatched assignment");
 
         var order = orders.get().uri("/internal/v1/orders/{id}", event.orderId())
-                .headers(h -> h.setBearerAuth(token.accessToken())).retrieve().body(Order.class);
+                .headers(h -> h.setBearerAuth(token)).retrieve().body(Order.class);
         if (!(pickup ? "ASSIGNED" : "IN_TRANSIT").equals(order.status()))
             throw new IllegalStateException("Waiting for Order projection");
         if (!event.assignmentId().equals(order.assignmentId()) || !event.driverId().equals(order.driverId()))
@@ -59,8 +72,9 @@ class ArrivalValidator {
         double lon = pickup ? order.pickupLongitude() : order.deliveryLongitude();
         if (distance(lat, lon, event.latitude().doubleValue(), event.longitude().doubleValue()) > 101)
             throw new IllegalArgumentException("Arrival outside road snap tolerance");
-        return new TripSummary(order.createdAt(), assignment.assignedAt(), order.pickupLatitude(),
-                order.pickupLongitude(), order.deliveryLatitude(), order.deliveryLongitude());
+        return new AcceptedArrival(java.util.Objects.requireNonNull(order.customerId()),
+                new TripSummary(order.createdAt(), assignment.assignedAt(), order.pickupLatitude(),
+                order.pickupLongitude(), order.deliveryLatitude(), order.deliveryLongitude()));
     }
 
     static double distance(double lat, double lon, double otherLat, double otherLon) {

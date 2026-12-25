@@ -1,10 +1,14 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-08 (Asia/Calcutta)
-**Status:** Stages 0–4 are complete. Stage 5 Parts 1–5 are complete. Part 6 locally verified pending root Maven and CI.
+**Status:** Stages 0–4 are complete. Stage 5 Parts 1–6 are complete. Part 7 passed local verification and awaits root Maven and Backend CI.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
+
+At the end of each implementation part, give the user a complete testing guide. Include prerequisites, startup order and profiles, exact requests or commands, expected results, failure and access checks, and how to return the local environment to its usual state.
+
+The user owns frontend decisions. Keep the current basic tracker as it is. Before editing the frontend in any later part, describe the proposed changes and wait for the user's go-ahead. This also applies to frontend work in Part 7 and Stage 13.
 
 Maintain [Fleet Implementation Guide](Fleet_Implementation_Guide.md) alongside this handoff after every part. It is the standalone explanation for another chatbot. Keep its service flow, code references, examples, verification evidence and limits current without including secrets.
 
@@ -211,7 +215,45 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Next — Stage 5 Part 6 sign-off.** Await the user’s root Maven clean verify, push and Backend CI result. Then mark 6/8 complete and agree on Part 7 alert rules and notification channel before implementation.
+**Next — Stage 5 Part 7 Maven and CI sign-off.** The user confirmed Part 6 Maven and CI passed. Part 7 implements the approved API inbox. Local tests passed. Run root Maven clean verify and confirm Backend CI before marking 7/8 and moving to Part 8. Frontend edits require the user's go-ahead.
+
+### Stage 5 Part 7 — Notification inbox
+
+Tracking V3 creates customer_notifications and dispatcher_alerts. Tracking writes each pickup or delivery notice in the transaction that accepts the milestone and enqueues its public event. It uses the customer ID from the protected Order lookup. Under trip-workers, the monitor reconciles the full Fleet active simulated assignment list with accepted report timestamps every five seconds after the previous scan finishes. It opens an alert after 30 seconds without fresh positions and resolves it on recovery, accepted delivery or assignment end. A failed upstream read leaves existing alerts intact. There is no historical backfill.
+
+Rebuild and restart Order, Fleet, Tracking and Gateway with the Part 6 IntelliJ configurations. Verify Tracking applies Flyway V3. Use these requests in Postman with no body. Host is http://127.0.0.1:8090.
+
+| Request | Bearer token | Expected |
+|---|---|---|
+| GET /api/v1/inbox/notifications | Customer | 200 with that customer's notices |
+| GET /api/v1/inbox/alerts | Dispatcher | 200 with open alerts |
+| GET /api/v1/inbox/alerts?includeResolved=true | Dispatcher | 200 with open and resolved alerts |
+
+Default pagination is page=0 and size=20, with size up to 100. Use a fresh login for each role. Reuse an existing local dispatcher account. If needed, register a dedicated test account and set its role to DISPATCHER in the local auth_db users table, then log in again.
+
+1. Start Docker Desktop, then run the compose command below from the Fleet root. In IntelliJ reload Maven, build the project and use the Part 6 run configurations. Start Auth, Order, Fleet and Assignment, Tracking, then Gateway. Hold Simulation for the stale-alert check. Use a freshly seeded disposable local environment for this sequence because Fleet only assigns drivers with a position at most 90 seconds old.
+
+```powershell
+docker compose --profile kafka --profile routing up -d --wait postgres kafka osrm
+```
+
+2. In Postman, log in as the test customer with POST /api/v1/auth/login. Use No Auth and raw application/json with email and password. Expect 200 and copy accessToken. Repeat for the dispatcher and a second customer. Requests use Gateway on port 8090.
+3. Verify anonymous GET /api/v1/inbox/notifications returns 401. With the customer token, GET /api/v1/inbox/alerts returns 403 and GET /api/v1/inbox/notifications?size=101 returns 400. With the dispatcher token, GET /api/v1/inbox/notifications returns 403.
+4. With the first customer token, POST /api/v1/orders with the raw JSON below. Expect 201 PENDING and save the returned id. Poll GET /api/v1/orders/{id} until ASSIGNED. If it stays PENDING, check driver freshness and Fleet's assignment consumer.
+
+```json
+{
+  "pickup": {"address":"Midtown pickup","latitude":40.7580,"longitude":-73.9800},
+  "delivery": {"address":"Midtown delivery","latitude":40.7484,"longitude":-73.9857}
+}
+```
+
+5. Starting at assignment time, wait at least 30 seconds plus a scan. GET /api/v1/inbox/alerts as dispatcher and find exactly one STALE_POSITION for the order with resolvedAt null. Repeat after another scan and check it has the same id.
+6. Start Simulation with trip-workers. A new disposable broker and consumer group let it pick up the queued DriverAssigned event. As the driver starts reporting, the alert disappears from the open list. GET /api/v1/inbox/alerts?includeResolved=true shows the same id with resolvedAt set. Do not stop an in-progress Simulator to reproduce this flow because a restart loses its active trip memory.
+7. With the first customer token, poll GET /api/v1/orders/{id} until DELIVERED. Expect PARCEL_DELIVERED and PARCEL_PICKED_UP, newest first, from GET /api/v1/inbox/notifications. With the second customer token the order's notices are absent. Stop the disposable test stack when finished. Use the usual run configurations for the live demo.
+8. Run root Maven clean verify and check Backend CI. The tests cover duplicate notices, stale episode recovery and failed Fleet reads.
+
+**Part 7 local evidence.** Java 21 compiled the changed services directly. All six focused Tracking JUnit tests passed against disposable PostgreSQL. A live run through Gateway used all six services, isolated Kafka and PostgreSQL, and the existing OSRM graph. Test order da841c9f reached ASSIGNED while Simulation was held. One stale alert opened and kept the same ID across scans. Simulation started, the alert resolved on fresh reports and the same row remained in history. The order reached DELIVERED. The owning customer received exactly two notices in delivery-then-pickup order. The second customer saw neither. Anonymous access returned 401, both role mismatches returned 403 and size=101 returned 400. The disposable stack was removed. The full Maven check and push remain with the user.
 
 ### Stage 5 Part 6 — React tracking map
 
@@ -410,4 +452,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **5/8 complete**, with Part 6 locally verified pending root Maven and CI. Stages 6–14 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **6/8 complete**, with Part 7 locally verified pending root Maven and Backend CI. Stages 6–14 are pending.

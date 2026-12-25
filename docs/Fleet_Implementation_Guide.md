@@ -1,12 +1,12 @@
 # Fleet delivery system — how it works
 
-This guide covers the working implementation through Stage 5 Part 6. This guide is self-contained. The separate Logistics_Fleet_Management_System_Handoff.md tracks the roadmap, run configurations and verification steps.
+This guide covers the working implementation through Stage 5 Part 7. This guide is self-contained. The separate Logistics_Fleet_Management_System_Handoff.md tracks the roadmap, run configurations and verification steps.
 
 ## The short explanation
 
 Fleet handles parcel deliveries in Manhattan. A customer creates an order. Fleet reserves one eligible driver. Simulation acts as that driver's device, follows a road route and sends positions. Tracking checks pickup and delivery against the live order and assignment. It then tells Order and Fleet what it accepted. A successful delivery also produces a labelled example for future ETA experiments.
 
-The HTTP requests, database transactions, Kafka messages and OSRM road calculations are real. Drivers, movement, waits and delays are simulated. Customers can now watch their own simulated orders on a local React map. Notifications and a trained ML model are future work.
+The HTTP requests, database transactions, Kafka messages and OSRM road calculations are real. Drivers, movement, waits and delays are simulated. Customers can now watch their own simulated orders on a local React map. Tracking stores customer notifications and operational alerts in an API inbox. A trained ML model is future work.
 
 ## Where the work happens
 
@@ -192,13 +192,31 @@ Browser → Vite → Gateway 8090 → Simulation 8085 → Order 8080
 - **How does the marker move?** Each response contains the order plus an optional trip with toPickup, toDelivery, roadMeters, position, progress and observedAt. Progress 0 is departure, 1 is pickup and 2 is arrival. Within each leg, progress is a fraction of the road geometry. frontend/src/route.js computes cumulative distances so Map.jsx can follow turns instead of cutting across blocks. Polls start roughly five seconds apart. The animation interpolates between received observations over 4.9 seconds and can trail the latest one. Reduced motion or delivery snaps directly to the observation.
 - **What draws the streets?** frontend/src/streets.js decodes the speeds layer from local OSRM vector tiles on Leaflet canvases. It draws road lines and selected names. This is a road-only view of the prepared New York graph, without building or park polygons. Vite proxies only the tile URL pattern and API paths. FLEET_GATEWAY and FLEET_OSRM override proxy targets. SIMULATION_SERVICE_URL configures Gateway and ORDER_SERVICE_URL configures Simulation.
 - **What happens after delivery?** Polling ends on DELIVERED or CANCELLED. TripMap keeps active trips and the last 100 completed route snapshots per Simulation process, keyed by order. It never follows a driver's later job for a completed order. History can show the stops and status without a route after restart or eviction. PostgreSQL summaries are independent of this cache. Pending and cancelled orders do not expose driver positions.
-- **What is outside this screen?** It is an order tracker for the Manhattan demo. The full operations dashboard, all-driver management and notifications are future work.
+- **What is outside this screen?** It is an order tracker for the Manhattan demo. The full operations dashboard, all-driver management and displaying the inbox in React are future work.
 
 Run `npm test` and `npm run build` from frontend for the geometry tests and production bundle. The local preview also uses Vite proxy settings. A separate production host would need equivalent API and tile routing.
 
 ### Part 6 browser evidence
 
 In an isolated live Chrome run, order 14f1a702 progressed from PENDING to ASSIGNED, reached progress 1 at pickup, waited there, then advanced to DELIVERED at progress 2. Signing in again displayed the final position. Anonymous and unrelated customer requests returned 401 and 404 respectively. The resized phone view kept the three markers above the legend. The database showed one synthetic summary and one completed assignment with the driver available. Test data was disposable. Six focused Java tests, two frontend geometry tests and the Vite production build passed.
+
+## 7. Notification inbox and dispatcher alerts
+
+Tracking owns both inbox tables in tracking_db. Gateway forwards GET /api/v1/inbox/notifications and GET /api/v1/inbox/alerts to Tracking on 8084. Both services verify the bearer token. Notifications require CUSTOMER and filter by the token subject. Alerts require DISPATCHER. The default alerts view shows open incidents. includeResolved=true adds history. Both lists are paged newest first. This part exposes an API inbox. The React tracker has no inbox screen.
+
+### Customer notifications
+
+TrackingListener validates an arrival and gets the customer ID from Order. It inserts PARCEL_PICKED_UP or PARCEL_DELIVERED alongside the milestone and its DeliveryStarted or DeliveryCompleted outbox event in one database transaction. The notice links to the accepted milestone by event ID. A unique assignment and type constraint plus existing event receipts prevents replay duplicates. The notice can appear before Order processes the outgoing event and updates its status. Earlier deliveries were not backfilled.
+
+### Dispatcher alerts
+
+StalePositionMonitor runs under trip-workers. It uses the Tracking service JWT to fetch Fleet's active simulated assignments. A position must have been accepted and recorded on or after assignment. After 30 seconds without a fresh position, the next scan opens a STALE_POSITION alert. A fresh position, an accepted delivery or an inactive assignment resolves it. The partial unique index allows one open row per assignment. Another outage after recovery can open a new row. An Auth or Fleet read failure skips reconciliation so an outage cannot be mistaken for all assignments ending.
+
+The monitor detects missing updates, which can also be caused by Kafka lag. It runs five seconds after the preceding scan finishes, so it can detect a change later than the threshold. Alert histories and notifications are independent of raw GPS cleanup.
+
+### Part 7 local evidence
+
+Six focused Tracking tests passed, covering schema startup, milestone ordering, duplicate notices and repeated stale-position episodes. In an isolated Gateway run, order da841c9f was assigned before Simulation started. After the stale threshold, the dispatcher inbox showed one alert. Starting Simulation brought in fresh reports and resolved the original alert. It disappeared from the default list and remained with a resolution timestamp in history. After delivery, the owning customer saw exactly PARCEL_DELIVERED and PARCEL_PICKED_UP. A different customer saw neither. Anonymous access returned 401, both cross-role checks returned 403 and invalid page size returned 400. The run used the existing OSRM graph and disposable Kafka and PostgreSQL. Root Maven verification and CI are separate. The handoff contains the complete testing guide.
 
 ## How to continue this guide
 

@@ -48,6 +48,8 @@ class TrackingListenerTests {
     @Test
     void deliveryRequiresPickupAndBothArrivalsAreValidatedOnce() {
         var validator = mock(ArrivalValidator.class);
+        var customer = UUID.randomUUID();
+        when(validator.validate(any(), anyBoolean())).thenReturn(new ArrivalValidator.AcceptedArrival(customer, null));
         var listener = new TrackingListener(db, json, validator);
         var premature = new DeliveryReached(UUID.randomUUID(), DELIVERY_REACHED, V1, now,
                 order, assignment, driver, now, lat, lon);
@@ -62,6 +64,8 @@ class TrackingListenerTests {
         listener.receive(message(order, delivery));
         verify(validator).validate(any(), eq(true));
         verify(validator).validate(any(), eq(false));
+        assertEquals(2, db.sql("SELECT count(*) FROM customer_notifications WHERE customer_id = ? AND order_id = ?")
+                .param(customer).param(order).query(Integer.class).single());
         assertEquals(2, db.sql("SELECT count(*) FROM tracking_outbox WHERE event_key = ?")
                 .param(order).query(Integer.class).single());
     }
@@ -74,10 +78,12 @@ class TrackingListenerTests {
     @Test
     void validatedDeliveryWritesOneLabelledRowWithSeparateFeaturesAndOutcomes() {
         var validator = mock(ArrivalValidator.class);
+        var customer = UUID.randomUUID();
+        when(validator.validate(any(), anyBoolean())).thenReturn(new ArrivalValidator.AcceptedArrival(customer, null));
         var listener = new TrackingListener(db, json, validator);
         var assigned = java.time.OffsetDateTime.parse("2020-07-01T14:00:00Z");
         var context = new TripSummary(assigned.minusSeconds(8), assigned, 40.75, -73.98, 40.74, -73.99);
-        when(validator.validate(any(), eq(false))).thenReturn(context);
+        when(validator.validate(any(), eq(false))).thenReturn(new ArrivalValidator.AcceptedArrival(customer, context));
         UUID trip = UUID.randomUUID();
         var metrics = new SimulatedTrip(trip, 1800, 200, 300, 45, 20, 15);
         listener.receive(message(order, new PickupReached(UUID.randomUUID(), PICKUP_REACHED, V1,

@@ -62,7 +62,7 @@ class TrackingListener {
                 """).param(e.assignmentId()).param(e.orderId()).param(e.driverId())
                 .param(e.reachedAt().atOffset(ZoneOffset.UTC)).query(Boolean.class).single())
             throw new IllegalStateException("Pickup not yet accepted");
-        var summary = arrivals.validate(e, pickup);
+        var arrival = arrivals.validate(e, pickup);
         Instant now = Instant.now();
         db.sql("""
                 INSERT INTO trip_milestones(event_id, order_id, assignment_id, driver_id, milestone,
@@ -71,7 +71,14 @@ class TrackingListener {
                 """).param(e.eventId()).param(e.orderId()).param(e.assignmentId()).param(e.driverId())
                 .param(e.eventType()).param(e.latitude()).param(e.longitude())
                 .param(e.reachedAt().atOffset(ZoneOffset.UTC)).param(now.atOffset(ZoneOffset.UTC)).update();
-        if (!pickup && e.simulatedTrip() != null) summary.save(db, e);
+        db.sql("""
+                INSERT INTO customer_notifications(id, customer_id, order_id, assignment_id, type, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (assignment_id, type) DO NOTHING
+                """).param(e.eventId()).param(arrival.customerId()).param(e.orderId()).param(e.assignmentId())
+                .param(pickup ? "PARCEL_PICKED_UP" : "PARCEL_DELIVERED")
+                .param(now.atOffset(ZoneOffset.UTC)).update();
+        if (!pickup && e.simulatedTrip() != null) arrival.summary().save(db, e);
         UUID id = UUID.randomUUID();
         enqueue(id, e.orderId(), pickup
                 ? new DeliveryStarted(id, DELIVERY_STARTED, V1, now, e.orderId(), e.assignmentId(), e.driverId(), now)

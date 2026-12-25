@@ -61,7 +61,7 @@ public class FleetSecurityConfig {
                                             supplied.getBytes(StandardCharsets.UTF_8)));
                         })
 
-                        .requestMatchers(HttpMethod.GET, "/internal/v1/assignments/{id}").hasRole("TRACKING_SERVICE")
+                        .requestMatchers(HttpMethod.GET, "/internal/v1/assignments/{id}", "/internal/v1/assignments/active-simulated").hasRole("TRACKING_SERVICE")
                         .anyRequest().denyAll()
                 )
 

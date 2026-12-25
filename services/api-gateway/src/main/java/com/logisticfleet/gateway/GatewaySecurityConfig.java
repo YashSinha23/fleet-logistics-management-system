@@ -36,6 +36,8 @@ class GatewaySecurityConfig {
                                 "/api/v1/tracking/{orderId}").hasAnyRole("CUSTOMER", "DISPATCHER")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/orders/{orderId}/cancel").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/inbox/notifications").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/inbox/alerts").hasRole("DISPATCHER")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt ->
                         jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
