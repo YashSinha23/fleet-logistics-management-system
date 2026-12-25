@@ -37,9 +37,10 @@ class ArrivalValidator {
     private record Token(String accessToken, String tokenType, String expiresAt) {}
     private record Assignment(UUID orderId, UUID driverId, String status, OffsetDateTime assignedAt) {}
     private record Order(String status, UUID assignmentId, UUID driverId, double pickupLatitude,
-                         double pickupLongitude, double deliveryLatitude, double deliveryLongitude) {}
+                         double pickupLongitude, double deliveryLatitude, double deliveryLongitude,
+                         OffsetDateTime createdAt) {}
 
-    void validate(TripMessage event, boolean pickup) {
+    TripSummary validate(TripMessage event, boolean pickup) {
         var token = auth.post().uri("/internal/v1/tracking-token").header("X-Tracking-Key", secret)
                 .retrieve().body(Token.class);
         var assignment = fleet.get().uri("/internal/v1/assignments/{id}", event.assignmentId())
@@ -58,6 +59,8 @@ class ArrivalValidator {
         double lon = pickup ? order.pickupLongitude() : order.deliveryLongitude();
         if (distance(lat, lon, event.latitude().doubleValue(), event.longitude().doubleValue()) > 101)
             throw new IllegalArgumentException("Arrival outside road snap tolerance");
+        return new TripSummary(order.createdAt(), assignment.assignedAt(), order.pickupLatitude(),
+                order.pickupLongitude(), order.deliveryLatitude(), order.deliveryLongitude());
     }
 
     static double distance(double lat, double lon, double otherLat, double otherLon) {

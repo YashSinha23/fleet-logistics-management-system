@@ -118,7 +118,8 @@ class TripWorker {
         BigDecimal lat = BigDecimal.valueOf(position.latitude()), lon = BigDecimal.valueOf(position.longitude());
         Object arrival = trip.pickedUp
                 ? new DeliveryReached(trip.deliveryId, DELIVERY_REACHED, V1, reached, e.orderId(),
-                        e.assignmentId(), e.driverId(), reached, lat, lon)
+                        e.assignmentId(), e.driverId(), reached, lat, lon,
+                        trip.timing.measurements(trip.tripId, trip.plan, (now - trip.departure) / 1e9 * SPEED))
                 : new PickupReached(trip.pickupId, PICKUP_REACHED, V1, reached, e.orderId(),
                         e.assignmentId(), e.driverId(), reached, lat, lon);
         kafka.send(SIMULATION_TOPIC, e.orderId().toString(), json.writeValueAsString(arrival))
@@ -126,9 +127,7 @@ class TripWorker {
         log.info("Reported {} for order {}", trip.pickedUp ? DELIVERY_REACHED : PICKUP_REACHED, e.orderId());
         if (trip.pickedUp) return true;
         trip.pickedUp = true;
-        // Repeatable 30-90 simulated seconds of pickup waiting, independent of OSRM.
-        int wait = 30 + Math.floorMod(e.assignmentId().hashCode(), 61);
-        trip.started = now + TimeUnit.MILLISECONDS.toNanos(Math.round(wait * 1000 / SPEED));
+        trip.started = now + TimeUnit.MILLISECONDS.toNanos(Math.round(trip.timing.waitSeconds() * 1000 / SPEED));
         return false;
     }
 
@@ -143,13 +142,19 @@ class TripWorker {
         final DriverAssigned event;
         final RoadPath pickup, delivery;
         final UUID pickupId = UUID.randomUUID(), deliveryId = UUID.randomUUID();
-        long started = System.nanoTime();
+        final UUID tripId = UUID.randomUUID();
+        final OsrmClient.Plan plan;
+        final TripTiming timing;
+        final long departure = System.nanoTime();
+        long started = departure;
         boolean pickedUp;
 
         Trip(DriverAssigned event, OsrmClient.Plan route) {
             this.event = event;
-            pickup = new RoadPath(route.toPickup());
-            delivery = new RoadPath(route.toDelivery());
+            plan = route;
+            timing = TripTiming.forAssignment(event.assignmentId(), route);
+            pickup = new RoadPath(route.toPickup(), timing.pickupDelaySeconds());
+            delivery = new RoadPath(route.toDelivery(), timing.deliveryDelaySeconds());
         }
     }
 }

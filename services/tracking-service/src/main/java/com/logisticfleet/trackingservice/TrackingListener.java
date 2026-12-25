@@ -62,7 +62,7 @@ class TrackingListener {
                 """).param(e.assignmentId()).param(e.orderId()).param(e.driverId())
                 .param(e.reachedAt().atOffset(ZoneOffset.UTC)).query(Boolean.class).single())
             throw new IllegalStateException("Pickup not yet accepted");
-        arrivals.validate(e, pickup);
+        var summary = arrivals.validate(e, pickup);
         Instant now = Instant.now();
         db.sql("""
                 INSERT INTO trip_milestones(event_id, order_id, assignment_id, driver_id, milestone,
@@ -71,6 +71,7 @@ class TrackingListener {
                 """).param(e.eventId()).param(e.orderId()).param(e.assignmentId()).param(e.driverId())
                 .param(e.eventType()).param(e.latitude()).param(e.longitude())
                 .param(e.reachedAt().atOffset(ZoneOffset.UTC)).param(now.atOffset(ZoneOffset.UTC)).update();
+        if (!pickup && e.simulatedTrip() != null) summary.save(db, e);
         UUID id = UUID.randomUUID();
         enqueue(id, e.orderId(), pickup
                 ? new DeliveryStarted(id, DELIVERY_STARTED, V1, now, e.orderId(), e.assignmentId(), e.driverId(), now)

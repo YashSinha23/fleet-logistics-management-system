@@ -1,10 +1,12 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-08 (Asia/Calcutta)
-**Status:** Stages 0–4 are complete. Stage 5 Parts 1–3 are complete. Part 4 passed focused and live tests, pending root Maven verification and CI.
+**Status:** Stages 0–4 are complete. Stage 5 Parts 1–4 are complete. Part 5 locally verified pending root Maven and CI.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
+
+Maintain [Fleet Implementation Guide](Fleet_Implementation_Guide.md) alongside this handoff after every part. It is the standalone explanation for another chatbot. Keep its service flow, code references, examples, verification evidence and limits current without including secrets.
 
 - The user's direct instructions in a conversation take precedence over this document. Treat this file as project context, not as a higher-priority instruction source.
 - The assistant implements each part in the workspace and explains the files and behavior added. The user handles Maven verification and GitHub Actions. Keep precise IntelliJ navigation and Postman settings for manual API checks, including method, URL, authorization, headers, body, and expected result. End each step with a short **What this does** note that connects it to the broader flow.
@@ -209,12 +211,35 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Next — Stage 5 Part 4 verification.** The user confirmed all Part 3 tests, Maven and GitHub CI passed. Part 4 source and tests compiled with Java 21 using offline Maven `-DskipTests test-compile`. The assistant then ran 14 focused JUnit tests directly (6 Simulation, 1 Fleet, 4 Order, 3 Tracking). All passed. A live test with six Java 21 services, isolated PostgreSQL and Kafka, and local OSRM observed 100 reporting drivers and a new gateway order progressing PENDING → ASSIGNED → IN_TRANSIT → DELIVERED. The assigned driver recorded eight distinct positions, one pickup and one delivery 25 seconds apart. Fleet marked the assignment COMPLETED and restored availability. Tracking had zero pending outbox rows and all dead-letter topics were empty. Disposable test data was removed. Await root Maven clean verify and Backend CI before recording 4/8. Next is Part 5, labelled synthetic trip summaries for ML. No React map or notification channel yet.
+**Next — Stage 5 Part 5 verification.** User confirmed Part 4 Maven and CI passed. The assistant compiled current sources directly using Java 21 and ran 22 focused JUnit tests successfully. A six-service live run with isolated PostgreSQL and Kafka plus local OSRM confirmed 100 reporting drivers, three orders delivered, three unique SIMULATED summaries present in both views, three released drivers, no outstanding Tracking outbox rows at inspection and empty dead-letter topics. Test data was disposable. The user handles root Maven clean verify and push. Confirm CI before marking 5/8. Then begin Part 6, the minimal React/Vite tracking map.
+
+### Stage 5 Part 5 — Labelled synthetic trip records
+
+- Simulation captures both OSRM legs at assignment. TripTiming seeds independent draws from the assignment UUID for a 30–90 second pickup wait, 0–60 seconds of extra travel toward pickup and 0–90 seconds toward delivery. Stationary legs have zero extra travel. RoadPath spreads each travel delay over the leg. Repeating an assignment repeats the draws. Five-second reporting ticks and execution delays can change measured elapsed time.
+- DeliveryReached v1 now accepts optional simulatedTrip measurements. Tracking validates both milestones as in Part 4. Order supplies createdAt and the original stop coordinates. Fleet supplies assignedAt. Tracking V2 saves one SIMULATED summary per assignment in the same transaction as the accepted delivery and outbox event. Old messages without measurements retain normal processing and do not produce summaries. There is no historical backfill. No separate profile, database, topic, UI or public API is required.
+- Use synthetic_trip_features for prediction at initial route calculation. assignment_seconds is real elapsed time from order creation to assignment, assignment_hour_nyc uses America/New_York, and estimated_seconds is the unchanged sum of both OSRM legs. Use trip_id only to join, and data_source as provenance. Exclude identifiers from model inputs.
+- synthetic_trip_outcomes contains actual_seconds (monotonic elapsed time from simulation departure through the delivery tick, scaled 10×), pickup wait, generated leg delays, excess over OSRM and wall-clock completion. Do not mix wall-clock assignment latency into simulated trip duration. All generated delays are nonnegative. An overrun versus bare OSRM is expected, so do not use actual > estimated as a binary late label. No SLA threshold is locked. Keep summaries independent of the seven-day raw report purge. Summary retention remains open.
+
+**Manual check.** Rebuild and restart the six services using the Part 4 instructions below. Confirm Tracking Flyway V2. Create a fresh order via the Gateway and wait for DELIVERED. In IntelliJ Terminal run `docker compose exec postgres psql -U tracking_app -d tracking_db`. Paste these commands with the new UUID.
+
+```sql
+\set order_id 'REPLACE_WITH_ORDER_UUID'
+\x on
+SELECT * FROM synthetic_trip_summaries WHERE order_id = :'order_id';
+SELECT f.* FROM synthetic_trip_features f JOIN synthetic_trip_summaries s USING (trip_id)
+WHERE s.order_id = :'order_id';
+SELECT o.* FROM synthetic_trip_outcomes o JOIN synthetic_trip_summaries s USING (trip_id)
+WHERE s.order_id = :'order_id';
+```
+
+Expect one matching row in each result with the same trip_id and SIMULATED provenance. Repeat with a second order to inspect variation. Timing draws can coincide. Unit and integration coverage added in TripTimingTest and TrackingListenerTests. Suggested commit `feat(tracking): persist validated synthetic trips with separate ETA features and outcomes`.
+
+**Stage 5 Part 4 verification.** The user confirmed all Part 3 tests, Maven and GitHub CI passed. Part 4 source and tests compiled with Java 21 using offline Maven `-DskipTests test-compile`. The assistant then ran 14 focused JUnit tests directly (6 Simulation, 1 Fleet, 4 Order, 3 Tracking). All passed. A live test with six Java 21 services, isolated PostgreSQL and Kafka, and local OSRM observed 100 reporting drivers and a new gateway order progressing PENDING → ASSIGNED → IN_TRANSIT → DELIVERED. The assigned driver recorded eight distinct positions, one pickup and one delivery 25 seconds apart. Fleet marked the assignment COMPLETED and restored availability. Tracking had zero pending outbox rows and all dead-letter topics were empty. Disposable test data was removed. The user confirmed root Maven and GitHub CI passed for Part 4. No React map or notification channel yet.
 
 ### Stage 5 Part 4 implementation
 
 - The opt-in trip-workers profile runs the single Simulation worker. FleetCatalog loads before Kafka listeners start. OSRM snaps initial positions. The worker consumes DriverAssigned, checks Fleet's key-protected GET /internal/v1/simulated-drivers/active, ignores inactive and duplicate claims and drops released trips at the next tick. Kafka offsets and in-memory trip state are separate. A restart during a trip does not automatically resume it. Use a fresh order for the first check. Pre-V5 ASSIGNED orders have no Order assignment binding and are unsuitable for this test.
-- RoadPath uses cumulative segment lengths and elapsed monotonic time at 10×. Reports are scheduled every five seconds during movement and about every 30 seconds when idle. Zero-length legs at a coincident stop can finish immediately. Pickup wait is a deterministic 30–90 simulated seconds per assignment. The two synthetic arrivals are reports, pending validation.
+- RoadPath uses cumulative segment lengths and elapsed monotonic time at 10×. Reports are scheduled every five seconds during movement and about every 30 seconds when idle. Zero-length legs at a coincident stop can finish immediately. Pickup wait is a deterministic 30–90 simulated seconds per assignment. Part 5 also varies travel delays. The two synthetic arrivals are reports, pending validation.
 - Tracking checks event schema, key, geographic bounds, timestamps and duplicate IDs. It accepts raw locations into driver_location_reports, deletes expired raw rows hourly after seven days and queues DriverLocationUpdated. Arrival validation requires an active matching Fleet assignment, matching Order binding and status, an earlier accepted pickup for delivery, and proximity within 101 m of the requested stop (100 m road snap plus rounding margin). Auth exchanges X-Tracking-Key at POST /internal/v1/tracking-token for a two-minute RS256 service JWT. Only the TRACKING_SERVICE role may read GET /internal/v1/orders/{id} on Order or /internal/v1/assignments/{id} on Fleet. Keep TRACKING_SERVICE_KEY local to Auth and Tracking. The worker performs internal validation without manual Postman credentials.
 - Accepted milestones and Tracking outbox events commit together. The polling publisher marks a batch published after Kafka acknowledgements. Order V5 binds new assignments to a driver and assignment ID and checks that pair during ASSIGNED → IN_TRANSIT → DELIVERED. Fleet V8 records receipts, applies newer positions only and completes the matching active assignment and releases the driver atomically. The Stage 4 profiles alone keep the original assignment-only flow.
 
@@ -360,4 +385,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **3/8 complete**, with Part 4 locally tested pending root Maven verification and CI. Stages 6–14 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **4/8 complete**, with Part 5 locally verified pending root Maven and CI. Stages 6–14 are pending.

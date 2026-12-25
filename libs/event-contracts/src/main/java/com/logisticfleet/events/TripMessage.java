@@ -9,10 +9,13 @@ import static com.logisticfleet.events.FleetEvents.*;
 // Read model for the six v1 records. Location keys differ from milestone keys.
 public record TripMessage(UUID eventId, String eventType, int schemaVersion, Instant occurredAt,
                           UUID driverId, UUID orderId, UUID assignmentId, BigDecimal latitude,
-                          BigDecimal longitude, Instant recordedAt, Instant reachedAt, Instant acceptedAt) {
+                          BigDecimal longitude, Instant recordedAt, Instant reachedAt, Instant acceptedAt,
+                          SimulatedTrip simulatedTrip) {
     public void validate(String key, boolean raw) {
         if (eventId == null || eventType == null || schemaVersion != V1 || occurredAt == null || driverId == null)
             throw new IllegalArgumentException("Incomplete trip envelope");
+        if (simulatedTrip != null && !DELIVERY_REACHED.equals(eventType))
+            throw new IllegalArgumentException("Measurements require a delivery report");
         boolean location = eventType.equals(raw ? DRIVER_LOCATION_REPORTED : DRIVER_LOCATION_UPDATED);
         if (location) {
             if (recordedAt == null || !driverId.toString().equals(key))

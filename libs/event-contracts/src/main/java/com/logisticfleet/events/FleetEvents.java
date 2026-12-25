@@ -86,11 +86,33 @@ public final class FleetEvents {
     ) {
     }
 
+    public record SimulatedTrip(UUID tripId, double roadMeters, double estimatedSeconds,
+                                double actualSeconds, int waitSeconds, int pickupDelaySeconds,
+                                int deliveryDelaySeconds) {
+        public SimulatedTrip {
+            if (tripId == null || !Double.isFinite(roadMeters) || roadMeters <= 0
+                    || !Double.isFinite(estimatedSeconds) || estimatedSeconds <= 0
+                    || !Double.isFinite(actualSeconds) || waitSeconds < 0
+                    || pickupDelaySeconds < 0 || deliveryDelaySeconds < 0
+                    || actualSeconds + 0.000001 < estimatedSeconds + waitSeconds
+                            + pickupDelaySeconds + deliveryDelaySeconds) {
+                throw new IllegalArgumentException("Invalid simulated trip measurements");
+            }
+        }
+    }
+
     public record DeliveryReached(
             UUID eventId, String eventType, int schemaVersion, Instant occurredAt,
             UUID orderId, UUID assignmentId, UUID driverId, Instant reachedAt,
-            BigDecimal latitude, BigDecimal longitude
+            BigDecimal latitude, BigDecimal longitude, SimulatedTrip simulatedTrip
     ) {
+        // Older v1 messages have no simulation measurements.
+        public DeliveryReached(UUID eventId, String eventType, int schemaVersion, Instant occurredAt,
+                               UUID orderId, UUID assignmentId, UUID driverId, Instant reachedAt,
+                               BigDecimal latitude, BigDecimal longitude) {
+            this(eventId, eventType, schemaVersion, occurredAt, orderId, assignmentId, driverId,
+                    reachedAt, latitude, longitude, null);
+        }
     }
 
     public record DeliveryStarted(

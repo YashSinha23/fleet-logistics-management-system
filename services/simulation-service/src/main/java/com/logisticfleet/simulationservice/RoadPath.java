@@ -9,8 +9,12 @@ final class RoadPath {
     private final double seconds;
 
     RoadPath(OsrmClient.Leg leg) {
+        this(leg, 0);
+    }
+
+    RoadPath(OsrmClient.Leg leg, int delaySeconds) {
         points = leg.geometry();
-        seconds = leg.durationSeconds();
+        seconds = leg.durationSeconds() + delaySeconds;
         meters = new double[points.size()];
         for (int i = 1; i < points.size(); i++) {
             Point a = points.get(i - 1), b = points.get(i);
