@@ -25,6 +25,7 @@ import static com.logisticfleet.events.FleetEvents.*;
 class TripWorker {
     private static final Logger log = LoggerFactory.getLogger(TripWorker.class);
     private static final double SPEED = 10;
+    private final TripMap map;
     private final FleetCatalog catalog;
     private final OsrmClient roads;
     private final JsonMapper json;
@@ -34,7 +35,8 @@ class TripWorker {
     private final Set<UUID> finished = new HashSet<>();
     private long nextHeartbeat;
 
-    TripWorker(FleetCatalog catalog, OsrmClient roads, JsonMapper json, KafkaTemplate<String, String> kafka) {
+    TripWorker(TripMap map, FleetCatalog catalog, OsrmClient roads, JsonMapper json, KafkaTemplate<String, String> kafka) {
+        this.map = map;
         this.catalog = catalog;
         this.roads = roads;
         this.json = json;
@@ -68,7 +70,9 @@ class TripWorker {
         if (!e.assignmentId().equals(catalog.activeAssignments().get(e.driverId()))) return;
         if (!positions.containsKey(e.driverId())) throw new IllegalArgumentException("Unknown simulated driver");
         var route = roads.route(point(e.driverStart()), point(e.pickup()), point(e.delivery()));
+        if (existing != null) map.remove(existing.event.orderId(), false);
         trips.put(e.driverId(), new Trip(e, route));
+        map.observe(e.orderId(), route, route.driverStart().location(), 0, Instant.now());
         log.info("Started simulated assignment {} for order {}", e.assignmentId(), e.orderId());
     }
 
@@ -85,11 +89,13 @@ class TripWorker {
             Trip trip = iterator.next();
             UUID driver = trip.event.driverId();
             if (!trip.event.assignmentId().equals(active.get(driver))) {
+                map.remove(trip.event.orderId(), false);
                 iterator.remove();
                 continue;
             }
             try {
                 if (advance(trip, now)) {
+                    map.remove(trip.event.orderId(), true);
                     finished.add(trip.event.assignmentId());
                     iterator.remove();
                 }
@@ -112,6 +118,7 @@ class TripWorker {
         Point position = road.at(elapsed);
         positions.put(e.driverId(), position);
         report(e.driverId(), position).orTimeout(10, TimeUnit.SECONDS).join();
+        map.observe(e.orderId(), trip.plan, position, (trip.pickedUp ? 1 : 0) + road.fraction(elapsed), Instant.now());
         if (!road.arrived(elapsed)) return false;
 
         Instant reached = Instant.now();

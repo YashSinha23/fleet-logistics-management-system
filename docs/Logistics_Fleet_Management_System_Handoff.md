@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-08 (Asia/Calcutta)
-**Status:** Stages 0–4 are complete. Stage 5 Parts 1–4 are complete. Part 5 locally verified pending root Maven and CI.
+**Status:** Stages 0–4 are complete. Stage 5 Parts 1–5 are complete. Part 6 locally verified pending root Maven and CI.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -204,14 +204,39 @@ Stage 0 is complete at architecture/initial-contract level. These implementation
 - Exact Fleet/Tracking/Auth tables, foreign keys, indexes, migration SQL, and whether further order fields are required. No cross-database foreign keys.
 - Exact H3 ring/query tuning, driver-seed API shape, simulated route interpolation and reset/restart behavior, raw-ping purge job, and completed-trip summary schema/retention.
 - Exact Kafka topic partitions/retention, outbox row shape and polling period, retry counts, DLQ topic names/reprocessing, and pending-order scan interval.
-- Notification channel, ML features/model/dataset/license and evaluation, Ollama model/tools/security, frontend map provider and visual design, Kubernetes scaling metrics, and CI/CD deployment target.
+- Notification channel, ML features/model/dataset/license and evaluation, Ollama model/tools/security, later operations dashboard design, Kubernetes scaling metrics, and CI/CD deployment target.
 - Exact ports, Docker images, local credentials/secrets handling, and Compose service/profile configuration.
 
 The initial version excludes real payment integration, a real driver mobile app, complex warehouse management, and unsupported claims of production scale.
 
 ## 9. Exact resume point
 
-**Next — Stage 5 Part 5 verification.** User confirmed Part 4 Maven and CI passed. The assistant compiled current sources directly using Java 21 and ran 22 focused JUnit tests successfully. A six-service live run with isolated PostgreSQL and Kafka plus local OSRM confirmed 100 reporting drivers, three orders delivered, three unique SIMULATED summaries present in both views, three released drivers, no outstanding Tracking outbox rows at inspection and empty dead-letter topics. Test data was disposable. The user handles root Maven clean verify and push. Confirm CI before marking 5/8. Then begin Part 6, the minimal React/Vite tracking map.
+**Next — Stage 5 Part 6 sign-off.** Await the user’s root Maven clean verify, push and Backend CI result. Then mark 6/8 complete and agree on Part 7 alert rules and notification channel before implementation.
+
+### Stage 5 Part 6 — React tracking map
+
+React, Vite and Leaflet live in frontend/. The customer screen includes registration, sign-in, a paged order selector, sample order creation, status and a moving road map. The sample button writes a new local order. No external tile key, new database migration, service credential or Kafka topic is required.
+
+1. Run the Part 4 infrastructure and six IntelliJ configurations below. Rebuild and restart Gateway and Simulation to load the new route and snapshot endpoints. Order, Tracking and Fleet must still have the same worker profiles. Use the prepared New York graph on OSRM port 5000.
+2. In a separate IntelliJ PowerShell terminal from Fleet root run the following commands. Node 25.6.1 and npm 11.9.0 were used locally. npm ci installs the locked packages. The other commands check interpolation, build the production bundle and start local development respectively.
+
+```powershell
+cd frontend
+npm ci
+npm test
+npm run build
+npm run dev
+```
+
+3. Open the printed URL (usually http://127.0.0.1:5173). Sign in or create a customer account. Click **Create sample order**. Watch Finding a driver → Heading to pickup → Out for delivery → Delivered. The brown line goes to pickup A, the green line goes to delivery B and the blue truck is the simulated driver. Original stop coordinates may be offset from the snapped road. Sign out and sign back in to inspect recent completed orders.
+4. For a Postman check, GET http://127.0.0.1:8090/api/v1/tracking/{orderId} using the owner’s Bearer token with no body or query parameters. Expect 200 with order and optional trip, 401 anonymously and 404 for a different customer. The Gateway routes to Simulation, which checks access and reads current status via Order before returning any cached data.
+5. Check local OSRM if the streets are missing. Vite proxies local road tiles and Gateway API calls. The screen polls approximately every five seconds while active and interpolates between observations. The trip is in Simulation memory. Only the last 100 finished snapshots survive until eviction or process restart. Historical orders without snapshots still show their original stops and status. See Fleet_Implementation_Guide.md for the detailed flow.
+
+**Local checks.** The assistant compiled the changed Java services directly on Java 21, ran six focused Java tests, both Node geometry tests and the Vite production build. An isolated Chrome run used the six real services, a disposable Kafka broker and databases, and the local OSRM graph. The browser exercised registration, login, ordering, map movement, delivery, access checks and sign-in again. The resized 390 × 844 layout was checked for overflow and marker clearance. Browser checks used a temporary local harness. Backend CI does not run the frontend checks.
+
+**Suggested commit** — `feat(tracking): show authenticated deliveries on a live React map with OSRM roads`
+
+**Stage 5 Part 5 verification.** User confirmed Part 4 Maven and CI passed. The assistant compiled current sources directly using Java 21 and ran 22 focused JUnit tests successfully. A six-service live run with isolated PostgreSQL and Kafka plus local OSRM confirmed 100 reporting drivers, three orders delivered, three unique SIMULATED summaries present in both views, three released drivers, no outstanding Tracking outbox rows at inspection and empty dead-letter topics. Test data was disposable. The user confirmed root Maven and GitHub CI passed for Part 5.
 
 ### Stage 5 Part 5 — Labelled synthetic trip records
 
@@ -234,7 +259,7 @@ WHERE s.order_id = :'order_id';
 
 Expect one matching row in each result with the same trip_id and SIMULATED provenance. Repeat with a second order to inspect variation. Timing draws can coincide. Unit and integration coverage added in TripTimingTest and TrackingListenerTests. Suggested commit `feat(tracking): persist validated synthetic trips with separate ETA features and outcomes`.
 
-**Stage 5 Part 4 verification.** The user confirmed all Part 3 tests, Maven and GitHub CI passed. Part 4 source and tests compiled with Java 21 using offline Maven `-DskipTests test-compile`. The assistant then ran 14 focused JUnit tests directly (6 Simulation, 1 Fleet, 4 Order, 3 Tracking). All passed. A live test with six Java 21 services, isolated PostgreSQL and Kafka, and local OSRM observed 100 reporting drivers and a new gateway order progressing PENDING → ASSIGNED → IN_TRANSIT → DELIVERED. The assigned driver recorded eight distinct positions, one pickup and one delivery 25 seconds apart. Fleet marked the assignment COMPLETED and restored availability. Tracking had zero pending outbox rows and all dead-letter topics were empty. Disposable test data was removed. The user confirmed root Maven and GitHub CI passed for Part 4. No React map or notification channel yet.
+**Stage 5 Part 4 verification.** The user confirmed all Part 3 tests, Maven and GitHub CI passed. Part 4 source and tests compiled with Java 21 using offline Maven `-DskipTests test-compile`. The assistant then ran 14 focused JUnit tests directly (6 Simulation, 1 Fleet, 4 Order, 3 Tracking). All passed. A live test with six Java 21 services, isolated PostgreSQL and Kafka, and local OSRM observed 100 reporting drivers and a new gateway order progressing PENDING → ASSIGNED → IN_TRANSIT → DELIVERED. The assigned driver recorded eight distinct positions, one pickup and one delivery 25 seconds apart. Fleet marked the assignment COMPLETED and restored availability. Tracking had zero pending outbox rows and all dead-letter topics were empty. Disposable test data was removed. The user confirmed root Maven and GitHub CI passed for Part 4. The React map follows in Part 6.
 
 ### Stage 5 Part 4 implementation
 
@@ -385,4 +410,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **4/8 complete**, with Part 5 locally verified pending root Maven and CI. Stages 6–14 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **5/8 complete**, with Part 6 locally verified pending root Maven and CI. Stages 6–14 are pending.

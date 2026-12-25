@@ -1,12 +1,12 @@
 # Fleet delivery system — how it works
 
-This guide covers the working implementation through Stage 5 Part 5. This guide is self-contained. The separate Logistics_Fleet_Management_System_Handoff.md tracks the roadmap, run configurations and verification steps.
+This guide covers the working implementation through Stage 5 Part 6. This guide is self-contained. The separate Logistics_Fleet_Management_System_Handoff.md tracks the roadmap, run configurations and verification steps.
 
 ## The short explanation
 
 Fleet handles parcel deliveries in Manhattan. A customer creates an order. Fleet reserves one eligible driver. Simulation acts as that driver's device, follows a road route and sends positions. Tracking checks pickup and delivery against the live order and assignment. It then tells Order and Fleet what it accepted. A successful delivery also produces a labelled example for future ETA experiments.
 
-The HTTP requests, database transactions, Kafka messages and OSRM road calculations are real. Drivers, movement, waits and delays are simulated. Customers can check order status via the API. A live customer map, notifications and a trained ML model are future work.
+The HTTP requests, database transactions, Kafka messages and OSRM road calculations are real. Drivers, movement, waits and delays are simulated. Customers can now watch their own simulated orders on a local React map. Notifications and a trained ML model are future work.
 
 ## Where the work happens
 
@@ -18,7 +18,7 @@ Java 21 and Spring Boot 4.2.0 services live under `services/`. The Maven reactor
 | auth-service | 8081 | auth_db, accounts and token issuance | AuthSecurityConfig, JwtTokenService, TrackingTokenController |
 | order-service | 8080 | order_db, customer orders and statuses | OrderController, OrderRepository, DriverAssignedListener, TripProjection |
 | fleet-assignment-service | 8082 | fleet_assignment_db, drivers, vehicles, latest positions and reservations | FleetDemoSeeder, OrderCreatedHandler, AssignmentService, DriverRankingService, TripProjection |
-| simulation-service | 8085 | In-memory driver positions and active trips | FleetCatalog, OsrmClient, RoadPath, TripWorker, TripTiming |
+| simulation-service | 8085 | In-memory driver positions and active trips | FleetCatalog, OsrmClient, RoadPath, TripWorker, TripTiming, TripMapController |
 | tracking-service | 8084 | tracking_db, GPS history, validated arrivals and summaries | ArrivalValidator, TrackingListener, TrackingPublisher, TripSummary |
 
 ## Follow one parcel
@@ -174,6 +174,31 @@ The Stage 4 profile set alone ends at assignment. The trip-workers profiles acti
 The assistant compiled the current source with Java 21 and ran JUnit directly. All 22 selected tests passed (8 Simulation, 5 Tracking, 4 Order, 1 Fleet, 4 shared event contracts). They covered routing, repeatable delays, duplicate handling, arrival ordering, feature isolation, schema creation, assignment binding, driver release and JSON contracts.
 
 The live run used all six services, local OSRM and disposable Kafka and PostgreSQL instances. All 100 drivers reported. All three orders progressed through PENDING, ASSIGNED, IN_TRANSIT and DELIVERED. The database showed three pickups, three deliveries and three distinct summaries joining to both views. Fleet showed three completed assignments with available drivers. At inspection, Tracking had zero unpublished outbox rows and all dead-letter partitions were empty. This check did not exercise mid-trip restarts, long-term retention, load or predictive accuracy. Root Maven verification and CI are separate checks.
+
+## 6. What the customer sees on the React map
+
+Start the backend with the profiles in “Running the implemented flow”. From the Fleet root run `cd frontend`, `npm ci` and `npm run dev`. Open the loopback URL printed by Vite (usually http://127.0.0.1:5173). Sign in or create a customer account, then select a delivery or click **Create sample order**. This creates a real order in the local database for a simulated Manhattan delivery. The client keeps the bearer token in React state. Reloading requires another sign-in.
+
+```text
+Browser → Vite → Gateway 8090 → Simulation 8085 → Order 8080
+          │                       │                  │
+          │                       │                  └─ check JWT, ownership and order status
+          │                       └─ attach this order's road geometry and position
+          └─ local street tiles from OSRM 5000
+```
+
+- **What authorizes a read?** Gateway accepts CUSTOMER or DISPATCHER for GET /api/v1/tracking/{id}. TripMapController forwards the bearer token to Order's existing GET /api/v1/orders/{id}. Order checks permissions before Simulation looks up the map. Another customer's UUID returns 404. Anonymous requests through the Gateway return 401. Internal service keys stay on the backend.
+- **Which data is live?** TripWorker records the route at assignment and updates its in-memory snapshot after the position report is acknowledged by Kafka. The browser shows the simulator's last observation. It is not a GPS measurement from a physical driver or confirmation that Tracking has already stored that position. Status comes from Order, which advances from accepted Tracking milestones.
+- **How does the marker move?** Each response contains the order plus an optional trip with toPickup, toDelivery, roadMeters, position, progress and observedAt. Progress 0 is departure, 1 is pickup and 2 is arrival. Within each leg, progress is a fraction of the road geometry. frontend/src/route.js computes cumulative distances so Map.jsx can follow turns instead of cutting across blocks. Polls start roughly five seconds apart. The animation interpolates between received observations over 4.9 seconds and can trail the latest one. Reduced motion or delivery snaps directly to the observation.
+- **What draws the streets?** frontend/src/streets.js decodes the speeds layer from local OSRM vector tiles on Leaflet canvases. It draws road lines and selected names. This is a road-only view of the prepared New York graph, without building or park polygons. Vite proxies only the tile URL pattern and API paths. FLEET_GATEWAY and FLEET_OSRM override proxy targets. SIMULATION_SERVICE_URL configures Gateway and ORDER_SERVICE_URL configures Simulation.
+- **What happens after delivery?** Polling ends on DELIVERED or CANCELLED. TripMap keeps active trips and the last 100 completed route snapshots per Simulation process, keyed by order. It never follows a driver's later job for a completed order. History can show the stops and status without a route after restart or eviction. PostgreSQL summaries are independent of this cache. Pending and cancelled orders do not expose driver positions.
+- **What is outside this screen?** It is an order tracker for the Manhattan demo. The full operations dashboard, all-driver management and notifications are future work.
+
+Run `npm test` and `npm run build` from frontend for the geometry tests and production bundle. The local preview also uses Vite proxy settings. A separate production host would need equivalent API and tile routing.
+
+### Part 6 browser evidence
+
+In an isolated live Chrome run, order 14f1a702 progressed from PENDING to ASSIGNED, reached progress 1 at pickup, waited there, then advanced to DELIVERED at progress 2. Signing in again displayed the final position. Anonymous and unrelated customer requests returned 401 and 404 respectively. The resized phone view kept the three markers above the legend. The database showed one synthetic summary and one completed assignment with the driver available. Test data was disposable. Six focused Java tests, two frontend geometry tests and the Vite production build passed.
 
 ## How to continue this guide
 

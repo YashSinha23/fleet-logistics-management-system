@@ -30,10 +30,14 @@ final class RoadPath {
         return elapsed >= seconds;
     }
 
+    double fraction(double elapsed) {
+        return arrived(elapsed) ? 1 : Math.max(0, elapsed / seconds);
+    }
+
     Point at(double elapsed) {
         if (arrived(elapsed)) return points.getLast();
         if (elapsed <= 0) return points.getFirst();
-        double target = meters[meters.length - 1] * (elapsed / seconds);
+        double target = meters[meters.length - 1] * fraction(elapsed);
         int index = Arrays.binarySearch(meters, target);
         if (index >= 0) return points.get(index);
         int next = -index - 1;

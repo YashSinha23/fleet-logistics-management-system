@@ -24,6 +24,10 @@ spring:
               uri: ${AUTH_SERVICE_URL:http://127.0.0.1:8081}
               predicates:
                 - Path=/.well-known/jwks.json
+            - id: trip-map
+              uri: ${SIMULATION_SERVICE_URL:http://127.0.0.1:8085}
+              predicates:
+                - Path=/api/v1/tracking/**
             - id: order-api
               uri: ${ORDER_SERVICE_URL:http://127.0.0.1:8080}
               predicates:

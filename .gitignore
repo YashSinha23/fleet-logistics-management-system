@@ -21,3 +21,7 @@ application-local.yaml
 
 # Logs
 *.log
+
+# React tracking map
+/frontend/node_modules/
+/frontend/dist/

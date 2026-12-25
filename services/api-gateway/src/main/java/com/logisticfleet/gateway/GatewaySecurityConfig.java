@@ -32,7 +32,8 @@ class GatewaySecurityConfig {
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/orders/health").hasAnyRole("CUSTOMER", "DISPATCHER", "ADMIN")
                         .requestMatchers(HttpMethod.GET,
-                                "/api/v1/orders", "/api/v1/orders/{orderId}").hasAnyRole("CUSTOMER", "DISPATCHER")
+                                "/api/v1/orders", "/api/v1/orders/{orderId}",
+                                "/api/v1/tracking/{orderId}").hasAnyRole("CUSTOMER", "DISPATCHER")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/orders/{orderId}/cancel").hasRole("CUSTOMER")
                         .anyRequest().denyAll())
