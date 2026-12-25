@@ -50,8 +50,17 @@ class OsrmClient {
         var shape = route.geometry;
         require(shape != null && "LineString".equals(shape.type) && shape.coordinates != null);
         var points = shape.coordinates.stream().map(OsrmClient::point).toList();
-        require(points.size() >= 3 && points.getFirst().equals(from.location)
+        require(!points.isEmpty() && points.getFirst().equals(from.location)
                 && points.getLast().equals(to.location));
+        // OSRM may repeat a waypoint when a driver is already at the stop.
+        if (from.location.equals(via.location) && stationary(route.legs.getFirst())) {
+            return new Plan(from, via, to, new Leg(0, 0, List.of(via.location)),
+                    leg(route.legs.getLast(), points));
+        }
+        if (to.location.equals(via.location) && stationary(route.legs.getLast())) {
+            return new Plan(from, via, to, leg(route.legs.getFirst(), points),
+                    new Leg(0, 0, List.of(via.location)));
+        }
         // A loop can visit pickup more than once. Reject ambiguous leg boundaries.
         int split = points.indexOf(via.location);
         require(split > 0 && split < points.size() - 1 && split == points.lastIndexOf(via.location));
@@ -59,8 +68,13 @@ class OsrmClient {
                 leg(route.legs.getLast(), points.subList(split, points.size())));
     }
 
+    private static boolean stationary(Metrics metrics) {
+        return metrics != null && Double.valueOf(0).equals(metrics.distance)
+                && Double.valueOf(0).equals(metrics.duration);
+    }
+
     private static Leg leg(Metrics metrics, List<Point> points) {
-        require(metrics != null && positive(metrics.distance) && positive(metrics.duration));
+        require(points.size() >= 2 && metrics != null && positive(metrics.distance) && positive(metrics.duration));
         return new Leg(metrics.distance, metrics.duration, points);
     }
 

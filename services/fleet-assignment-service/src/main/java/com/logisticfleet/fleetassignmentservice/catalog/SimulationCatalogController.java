@@ -15,6 +15,16 @@ class SimulationCatalogController {
         this.jdbc = jdbc;
     }
 
+    record Active(UUID driverId, UUID assignmentId) {}
+
+    @GetMapping("/internal/v1/simulated-drivers/active")
+    List<Active> active() {
+        return jdbc.sql("""
+                SELECT a.driver_id, a.id AS assignment_id FROM assignments a
+                JOIN drivers d ON d.id = a.driver_id WHERE d.simulated AND a.status = 'ACTIVE'
+                """).query(Active.class).list();
+    }
+
     record Driver(UUID driverId, double latitude, double longitude, boolean available) {}
 
     @GetMapping("/internal/v1/simulated-drivers")

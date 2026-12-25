@@ -41,6 +41,6 @@ class DriverAssignedListener {
             throw new IllegalArgumentException("The Kafka key must match the DriverAssigned order ID");
         }
 
-        orders.applyDriverAssigned(event.eventId(), event.orderId());
+        orders.applyDriverAssigned(event.eventId(), event.orderId(), event.assignmentId(), event.driverId());
     }
 }

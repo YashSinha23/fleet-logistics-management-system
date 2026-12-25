@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-08 (Asia/Calcutta)
-**Status:** Stages 0–4 are complete. Stage 5 Parts 1–2 are complete. Part 3 is implemented pending user verification.
+**Status:** Stages 0–4 are complete. Stage 5 Parts 1–3 are complete. Part 4 passed focused and live tests, pending root Maven verification and CI.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -209,11 +209,67 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Next — Stage 5 Part 3 verification.** The user confirmed Part 2 Maven and GitHub CI passed. Part 3 code is in place. Await the user's local checks, root clean verify and Backend CI before marking 3/8 complete. Then start Part 4 with DriverAssigned consumption, snapping, movement and Tracking validation.
+**Next — Stage 5 Part 4 verification.** The user confirmed all Part 3 tests, Maven and GitHub CI passed. Part 4 source and tests compiled with Java 21 using offline Maven `-DskipTests test-compile`. The assistant then ran 14 focused JUnit tests directly (6 Simulation, 1 Fleet, 4 Order, 3 Tracking). All passed. A live test with six Java 21 services, isolated PostgreSQL and Kafka, and local OSRM observed 100 reporting drivers and a new gateway order progressing PENDING → ASSIGNED → IN_TRANSIT → DELIVERED. The assigned driver recorded eight distinct positions, one pickup and one delivery 25 seconds apart. Fleet marked the assignment COMPLETED and restored availability. Tracking had zero pending outbox rows and all dead-letter topics were empty. Disposable test data was removed. Await root Maven clean verify and Backend CI before recording 4/8. Next is Part 5, labelled synthetic trip summaries for ML. No React map or notification channel yet.
+
+### Stage 5 Part 4 implementation
+
+- The opt-in trip-workers profile runs the single Simulation worker. FleetCatalog loads before Kafka listeners start. OSRM snaps initial positions. The worker consumes DriverAssigned, checks Fleet's key-protected GET /internal/v1/simulated-drivers/active, ignores inactive and duplicate claims and drops released trips at the next tick. Kafka offsets and in-memory trip state are separate. A restart during a trip does not automatically resume it. Use a fresh order for the first check. Pre-V5 ASSIGNED orders have no Order assignment binding and are unsuitable for this test.
+- RoadPath uses cumulative segment lengths and elapsed monotonic time at 10×. Reports are scheduled every five seconds during movement and about every 30 seconds when idle. Zero-length legs at a coincident stop can finish immediately. Pickup wait is a deterministic 30–90 simulated seconds per assignment. The two synthetic arrivals are reports, pending validation.
+- Tracking checks event schema, key, geographic bounds, timestamps and duplicate IDs. It accepts raw locations into driver_location_reports, deletes expired raw rows hourly after seven days and queues DriverLocationUpdated. Arrival validation requires an active matching Fleet assignment, matching Order binding and status, an earlier accepted pickup for delivery, and proximity within 101 m of the requested stop (100 m road snap plus rounding margin). Auth exchanges X-Tracking-Key at POST /internal/v1/tracking-token for a two-minute RS256 service JWT. Only the TRACKING_SERVICE role may read GET /internal/v1/orders/{id} on Order or /internal/v1/assignments/{id} on Fleet. Keep TRACKING_SERVICE_KEY local to Auth and Tracking. The worker performs internal validation without manual Postman credentials.
+- Accepted milestones and Tracking outbox events commit together. The polling publisher marks a batch published after Kafka acknowledgements. Order V5 binds new assignments to a driver and assignment ID and checks that pair during ASSIGNED → IN_TRANSIT → DELIVERED. Fleet V8 records receipts, applies newer positions only and completes the matching active assignment and releases the driver atomically. The Stage 4 profiles alone keep the original assignment-only flow.
+
+### IntelliJ and Postman checks for Part 4
+
+1. Start Docker Desktop, then at Fleet root run `docker compose --profile kafka --profile routing up -d --wait postgres kafka osrm`. Use the existing prepared OSRM graph. Reload all Maven projects. Use JDK 21 and working directory `$PROJECT_DIR$` in each IntelliJ run configuration. Set VM options `-Duser.timezone=UTC -Dspring.config.import=optional:file:./.env[.properties]`. For Auth add `-Dauth.jwt.private-key-path=infra/keys/auth-private.pem -Dauth.jwt.public-key-path=infra/keys/auth-public.pem` for this working directory. Local .env supplies the two service keys and database credentials. No secrets belong in Git.
+2. Start the following applications in order, one instance each. Supply the listed profiles via `--spring.profiles.active=...` in Program arguments. Wait for each startup before continuing. Order provisions topics before the consumers start.
+
+| Application | Port | Profiles |
+|---|---|---|
+| Auth | 8081 | none |
+| Order | 8080 | order-outbox-publisher,order-assignment-consumer,kafka-topics,trip-workers |
+| Fleet and Assignment | 8082 | fleet-demo,fleet-order-consumer,fleet-pending-order-retry,fleet-outbox-publisher,trip-workers |
+| Tracking | 8084 | trip-workers |
+| Simulation | 8085 | trip-workers (includes simulation-catalog) |
+| Gateway | 8090 | none |
+
+3. Check Simulation catalog startup and wait for initial heartbeats. Use Postman with base URL http://127.0.0.1:8090. POST /api/v1/auth/login with No Auth, Body → raw → JSON, Content-Type application/json and your existing customer email and password. Copy accessToken from the 200 response. For a new customer first POST /api/v1/auth/register with the same body and expect 201.
+4. POST /api/v1/orders with Bearer Token set to that accessToken and raw application/json below. Use the new order id from the 201 response.
+
+```json
+{
+  "pickup": {"address":"Midtown pickup","latitude":40.7580,"longitude":-73.9800},
+  "delivery": {"address":"Midtown delivery","latitude":40.7484,"longitude":-73.9857}
+}
+```
+
+5. GET /api/v1/orders/{id} with the same Bearer token, no parameters and no body. Repeat every few seconds. Expect PENDING → ASSIGNED → IN_TRANSIT → DELIVERED. Short states can pass between reads. Look for Simulation logs for the order. Real elapsed time depends on routing and worker delays.
+6. Check the database evidence below in IntelliJ's database console, substituting the new UUID for ORDER_ID. Run the first two queries on tracking_db and the last on fleet_assignment_db. Expect pickup then delivery, changing points with timestamps and a COMPLETED assignment with an available driver unless already reassigned.
+
+```sql
+SELECT milestone, driver_id, reached_at, accepted_at FROM trip_milestones
+WHERE order_id = 'ORDER_ID' ORDER BY reached_at;
+SELECT recorded_at, latitude, longitude FROM driver_location_reports
+WHERE driver_id IN (SELECT driver_id FROM trip_milestones WHERE order_id = 'ORDER_ID')
+ORDER BY recorded_at DESC LIMIT 25;
+
+SELECT a.status, a.ended_at, d.available, l.recorded_at FROM assignments a
+JOIN drivers d ON d.id = a.driver_id JOIN driver_locations l ON l.driver_id = d.id
+WHERE a.order_id = 'ORDER_ID';
+```
+
+7. Inspect failures with the following command. Other DLT names are fleet.events.v1.simulation.dlt, tracking.events.v1.order.dlt and tracking.events.v1.fleet.dlt. Simulation and Tracking retry technical failures six times at two-second intervals. For recovery, correct the cause, then replay only the affected original key and JSON to the source topic using kafka-console-producer.sh with --property parse.key=true and --property key.separator=| (quote the entire property). Keep the original eventId. Replaying DriverAssigned after a Simulation restart starts the route over, without restoring the old elapsed time.
+
+```powershell
+docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:19092 --topic simulation.events.v1.tracking.dlt --from-beginning --property print.key=true --timeout-ms 5000
+```
+
+8. Run root Maven clean verify and check Backend CI. CI exercises the Stage 4 Kafka flow and the new tests, not the full live OSRM trip. Suggested commit: `feat(tracking): simulate road trips and validate delivery milestones across services`.
+
+### Earlier Stage 5 checks
 
 **Part 3 implementation.** Fleet serves GET /internal/v1/simulated-drivers on 8082 with a local X-Simulation-Key header matching SIMULATION_CATALOG_KEY. Unset or blank configuration denies access. Keep the value private in ignored .env. This local credential does not implement the future Tracking service JWT. The query includes located simulated drivers even if busy, ordered by UUID, and omits personal details. Simulation's optional simulation-catalog profile loads one in-memory snapshot at startup. Missing credentials, failed requests or empty data fail startup with this profile. Availability is a snapshot, not assignment authority.
 
-Tracking runs on 127.0.0.1:8084. Flyway V1 creates driver_location_reports, trip_milestones, tracking_processed_events and tracking_outbox in tracking_db. No worker writes reports or purges them yet. The shared FleetEvents library defines the six v1 records in section 6. Key location events by driverId and milestones by orderId. Order's kafka-topics profile provisions simulation.events.v1 and tracking.events.v1 alongside the existing topics. No new publishers or listeners in Part 3.
+Tracking runs on 127.0.0.1:8084. Flyway V1 creates driver_location_reports, trip_milestones, tracking_processed_events and tracking_outbox in tracking_db. Part 4 adds ingestion and retention workers. The shared FleetEvents library defines the six v1 records in section 6. Key location events by driverId and milestones by orderId. Order's kafka-topics profile provisions simulation.events.v1 and tracking.events.v1 alongside the existing topics. No new publishers or listeners in Part 3.
 
 **Manual checks**
 
@@ -304,4 +360,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **2/8 complete**, with Part 3 implemented pending user verification. Stages 6–14 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **3/8 complete**, with Part 4 locally tested pending root Maven verification and CI. Stages 6–14 are pending.

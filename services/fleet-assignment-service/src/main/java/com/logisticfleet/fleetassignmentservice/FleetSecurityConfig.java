@@ -53,7 +53,7 @@ public class FleetSecurityConfig {
                                 "/api/v1/fleet/assignments"
                         ).hasRole("DISPATCHER")
 
-                        .requestMatchers(HttpMethod.GET, "/internal/v1/simulated-drivers")
+                        .requestMatchers(HttpMethod.GET, "/internal/v1/simulated-drivers", "/internal/v1/simulated-drivers/active")
                         .access((authentication, context) -> {
                             String supplied = context.getRequest().getHeader("X-Simulation-Key");
                             return new AuthorizationDecision(!catalogKey.isBlank() && supplied != null
@@ -61,6 +61,7 @@ public class FleetSecurityConfig {
                                             supplied.getBytes(StandardCharsets.UTF_8)));
                         })
 
+                        .requestMatchers(HttpMethod.GET, "/internal/v1/assignments/{id}").hasRole("TRACKING_SERVICE")
                         .anyRequest().denyAll()
                 )
 

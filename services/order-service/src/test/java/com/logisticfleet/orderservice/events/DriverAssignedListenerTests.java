@@ -75,6 +75,30 @@ class DriverAssignedListenerTests {
         assertEquals(0L, receiptCount());
     }
 
+    @Test
+    void onlyMatchingAssignmentCanAdvanceThroughBothStates() {
+        var order = orders.create(customerId, LOCATION, LOCATION);
+        UUID assignment = UUID.randomUUID(), driver = UUID.randomUUID();
+        orders.applyDriverAssigned(eventId, order.id(), assignment, driver);
+        var projection = new TripProjection(jdbc, json);
+        Instant now = Instant.now();
+        var pickup = new FleetEvents.DeliveryStarted(UUID.randomUUID(), FleetEvents.DELIVERY_STARTED, 1,
+                now, order.id(), assignment, driver, now);
+        var completed = new FleetEvents.DeliveryCompleted(UUID.randomUUID(), FleetEvents.DELIVERY_COMPLETED, 1,
+                now, order.id(), assignment, driver, now);
+        var wrong = new FleetEvents.DeliveryStarted(UUID.randomUUID(), FleetEvents.DELIVERY_STARTED, 1,
+                now, order.id(), UUID.randomUUID(), driver, now);
+        java.util.function.Consumer<Object> send = event -> projection.receive(new ConsumerRecord<>(
+                FleetEvents.TRACKING_TOPIC, 0, 0L, order.id().toString(), json.writeValueAsString(event)));
+        send.accept(wrong);
+        assertEquals(Order.Status.ASSIGNED, orders.findById(order.id()).orElseThrow().status());
+        send.accept(pickup);
+        assertEquals(Order.Status.IN_TRANSIT, orders.findById(order.id()).orElseThrow().status());
+        send.accept(completed);
+        send.accept(pickup);
+        assertEquals(Order.Status.DELIVERED, orders.findById(order.id()).orElseThrow().status());
+    }
+
     private ConsumerRecord<String, String> driverAssigned(UUID orderId, String key) {
         var event = new FleetEvents.DriverAssigned(eventId, FleetEvents.DRIVER_ASSIGNED, FleetEvents.V1,
                 Instant.now(), orderId, UUID.randomUUID(), UUID.randomUUID(),

@@ -2,8 +2,8 @@ package com.logisticfleet.simulationservice;
 
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.ApplicationArguments;
-import org.springframework.boot.ApplicationRunner;
+import jakarta.annotation.PostConstruct;
+
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -13,7 +13,7 @@ import java.util.*;
 
 @Component
 @Profile("simulation-catalog")
-class FleetCatalog implements ApplicationRunner {
+class FleetCatalog {
     record Driver(UUID driverId, Point location, boolean available) {}
     private record Row(UUID driverId, Double latitude, Double longitude, Boolean available) {}
 
@@ -30,8 +30,8 @@ class FleetCatalog implements ApplicationRunner {
                 .defaultHeader("X-Simulation-Key", key).build();
     }
 
-    @Override
-    public void run(ApplicationArguments args) {
+    @PostConstruct
+    void load() {
         Row[] rows = fleet.get().uri("/internal/v1/simulated-drivers").retrieve().body(Row[].class);
         if (rows == null || rows.length == 0) {
             throw new IllegalStateException("Empty simulated catalog. Start Fleet with fleet-demo.");
@@ -47,6 +47,15 @@ class FleetCatalog implements ApplicationRunner {
         drivers = Map.copyOf(loaded);
         LoggerFactory.getLogger(FleetCatalog.class).info("Loaded {} simulated drivers from Fleet", drivers.size());
     }
+
+    Map<UUID, UUID> activeAssignments() {
+        var rows = fleet.get().uri("/internal/v1/simulated-drivers/active").retrieve().body(Active[].class);
+        var active = new HashMap<UUID, UUID>();
+        for (var row : Objects.requireNonNull(rows)) active.put(row.driverId(), row.assignmentId());
+        return active;
+    }
+
+    private record Active(UUID driverId, UUID assignmentId) {}
 
     Map<UUID, Driver> drivers() {
         return drivers;

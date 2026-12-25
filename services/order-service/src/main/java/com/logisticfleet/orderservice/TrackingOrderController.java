@@ -1,0 +1,28 @@
+package com.logisticfleet.orderservice;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+import java.util.UUID;
+
+@RestController
+class TrackingOrderController {
+    private final JdbcClient db;
+
+    TrackingOrderController(JdbcClient db) {
+        this.db = db;
+    }
+
+    record State(String status, UUID assignmentId, UUID driverId, double pickupLatitude, double pickupLongitude,
+                 double deliveryLatitude, double deliveryLongitude) {}
+
+    @GetMapping("/internal/v1/orders/{id}")
+    State read(@PathVariable UUID id) {
+        return db.sql("""
+                SELECT status, assignment_id, driver_id, pickup_latitude, pickup_longitude, delivery_latitude, delivery_longitude
+                FROM orders WHERE id = ?
+                """).param(id).query(State.class).optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+}

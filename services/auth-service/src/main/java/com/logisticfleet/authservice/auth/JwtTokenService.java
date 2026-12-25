@@ -35,8 +35,16 @@ public class JwtTokenService {
     }
 
     public LoginResponse issue(UserAccount user) {
+        return issue(user.getId().toString(), user.getRole().name(), 30);
+    }
+
+    LoginResponse issueTracking() {
+        return issue("tracking-service", "TRACKING_SERVICE", 2);
+    }
+
+    private LoginResponse issue(String subject, String role, int minutes) {
         Instant issuedAt = Instant.now();
-        Instant expiresAt = issuedAt.plus(30, ChronoUnit.MINUTES);
+        Instant expiresAt = issuedAt.plus(minutes, ChronoUnit.MINUTES);
 
         JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256)
                 .keyId(keyId)
@@ -44,11 +52,11 @@ public class JwtTokenService {
 
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(issuer)
-                .subject(user.getId().toString())
+                .subject(subject)
                 .audience(List.of(audience))
                 .issuedAt(issuedAt)
                 .expiresAt(expiresAt)
-                .claim("role", user.getRole().name())
+                .claim("role", role)
                 .build();
 
         Jwt token = encoder.encode(JwtEncoderParameters.from(header, claims));

@@ -27,6 +27,7 @@ public class AuthSecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/.well-known/jwks.json").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/internal/v1/tracking-token").permitAll()
                         .anyRequest().denyAll());
 
         return http.build();

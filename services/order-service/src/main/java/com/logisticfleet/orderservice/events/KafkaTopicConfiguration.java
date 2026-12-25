@@ -41,6 +41,26 @@ class KafkaTopicConfiguration {
         return localTopic(FleetEvents.TRACKING_TOPIC);
     }
 
+    @Bean
+    NewTopic simulationDeadLetters() {
+        return localTopic("simulation.events.v1.tracking.dlt");
+    }
+
+    @Bean
+    NewTopic tripAssignmentDeadLetters() {
+        return localTopic("fleet.events.v1.simulation.dlt");
+    }
+
+    @Bean
+    NewTopic tripOrderDeadLetters() {
+        return localTopic("tracking.events.v1.order.dlt");
+    }
+
+    @Bean
+    NewTopic tripFleetDeadLetters() {
+        return localTopic("tracking.events.v1.fleet.dlt");
+    }
+
     private static NewTopic localTopic(String name) {
         return TopicBuilder.name(name)
                 .partitions(3)

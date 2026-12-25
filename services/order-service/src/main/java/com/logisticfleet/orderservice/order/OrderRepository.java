@@ -100,7 +100,7 @@ public class OrderRepository {
                 .list();
     }
 
-    public void applyDriverAssigned(UUID eventId, UUID orderId) {
+    public void applyDriverAssigned(UUID eventId, UUID orderId, UUID assignmentId, UUID driverId) {
         jdbc.sql("""
                 WITH received AS (
                     INSERT INTO processed_driver_assigned_events (event_id, order_id)
@@ -109,11 +109,12 @@ public class OrderRepository {
                     RETURNING order_id
                 )
                 UPDATE orders
-                SET status = 'ASSIGNED', updated_at = clock_timestamp()
+                SET status = 'ASSIGNED', assignment_id = :assignmentId, driver_id = :driverId, updated_at = clock_timestamp()
                 FROM received
                 WHERE orders.id = received.order_id AND orders.status = 'PENDING'
                 """)
                 .param("eventId", eventId)
+                .param("assignmentId", assignmentId).param("driverId", driverId)
                 .param("orderId", orderId)
                 .update();
     }

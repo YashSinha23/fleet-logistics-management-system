@@ -24,7 +24,8 @@ class OrderConsumerConfiguration {
     @Bean
     DefaultErrorHandler orderConsumerErrorHandler(KafkaTemplate<String, String> kafka) {
         var recoverer = new DeadLetterPublishingRecoverer(kafka, (record, failure) ->
-                new TopicPartition(FleetEvents.FLEET_ASSIGNMENT_DLT, record.partition()));
+                new TopicPartition(FleetEvents.TRACKING_TOPIC.equals(record.topic())
+                        ? "tracking.events.v1.fleet.dlt" : FleetEvents.FLEET_ASSIGNMENT_DLT, record.partition()));
         recoverer.setVerifyPartition(false);
         recoverer.setFailIfSendResultIsError(true);
         recoverer.setWaitForSendResultTimeout(Duration.ofSeconds(15));
