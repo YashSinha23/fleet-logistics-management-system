@@ -17,6 +17,24 @@ SELECT count(*) >= 80 FROM (
     } 150 | Out-Null
     Write-Host 'PASS: at least 80 drivers moved before any order.'
 }
+if ($CheckBehaviour) {
+    $catalogUrl = 'http://127.0.0.1:18082/internal/v1/simulated-drivers'
+    $headers = @{ 'X-Simulation-Key' = $env:SIMULATION_CATALOG_KEY }
+    $resting = Wait-For 'a natural driver break and both other activities' {
+        $log = Get-Content "$logDir/simulation-service.log" -Raw
+        if ($log -match 'activity WAITING' -and $log -match 'activity REPOSITIONING' -and $log -match 'activity ON_BREAK') {
+            $drivers = Invoke-RestMethod $catalogUrl -Headers $headers
+            $drivers | Where-Object { $_.onBreak -and -not $_.available } | Select-Object -First 1
+        }
+    } 150
+    $id = ([guid]$resting.driverId).ToString()
+    Write-Host "PASS: waiting and repositioning observed. Driver $id is on break and unavailable."
+    Wait-For 'break expiry and restored availability' {
+        $drivers = Invoke-RestMethod $catalogUrl -Headers $headers
+        $drivers | Where-Object { $_.driverId -eq $id -and $_.available -and -not $_.onBreak }
+    } 90 | Out-Null
+    Write-Host 'PASS: Fleet automatically restored eligibility after the break.'
+}
 Stop-App 'tracking-service'
 Copy-Item "$logDir/tracking-service.log" "$logDir/tracking-before-stop.log"
 

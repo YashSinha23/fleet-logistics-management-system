@@ -12,6 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.SplittableRandom;
 import java.util.UUID;
 import java.util.concurrent.*;
 
@@ -50,7 +51,10 @@ class RoamingFleet {
         for (var driver : catalog.drivers().values()) {
             try {
                 Point point = roads.snap(driver.location()).location();
-                drivers.put(driver.driverId(), new RoamingDriver(driver.driverId(), point, rules.seed(), System.nanoTime()));
+                UUID id = driver.driverId();
+                var choices = new SplittableRandom(rules.seed() ^ id.getMostSignificantBits());
+                drivers.put(id, new RoamingDriver(id, point, rules.seed(), System.nanoTime(),
+                        () -> catalog.requestBreak(id), () -> choices.nextInt(100)));
             } catch (ResponseStatusException ex) {
                 if (ex.getStatusCode().value() != 422) throw ex;
                 log.warn("Skipping unsnappable simulated driver {}", driver.driverId());
@@ -80,9 +84,13 @@ class RoamingFleet {
                 Point point;
                 Instant recorded;
                 synchronized (this) {
+                    var prior = entry.getValue().activity();
                     point = entry.getValue().tick(System.nanoTime(), snapshot.requested, row != null && row.available(),
-                            speed, rules.idleHeartbeatSeconds(), routes, this::route);
+                            row != null && row.onBreak(), speed, rules.idleHeartbeatSeconds(), routes, this::route);
                     recorded = Instant.now();
+                    if (entry.getValue().activity() != prior) {
+                        log.info("Driver {} activity {}", id, entry.getValue().activity());
+                    }
                 }
                 if (point != null) publisher.execute(() -> publish(id, point, recorded));
             } catch (RuntimeException ex) {
@@ -116,8 +124,8 @@ class RoamingFleet {
         return driver.claim();
     }
 
-    synchronized void release(UUID id, Point last) {
-        drivers.get(id).release(last, System.nanoTime());
+    synchronized void release(UUID id, Point last, boolean delivered) {
+        drivers.get(id).release(last, System.nanoTime(), delivered);
     }
 
     @PreDestroy

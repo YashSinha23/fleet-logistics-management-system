@@ -6,10 +6,28 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntSupplier;
 
 // Only the fleet coordinator changes state. Route workers return immutable results.
 final class RoamingDriver {
+    enum Activity {
+        ROAMING, WAITING, REPOSITIONING, BREAK_REQUESTED, ON_BREAK;
+
+        static Activity choose(int draw) {
+            if (draw < 55) return ROAMING;
+            if (draw < 80) return WAITING;
+            if (draw < 95) return REPOSITIONING;
+            return BREAK_REQUESTED;
+        }
+    }
+
     private final SplittableRandom random;
+    private final IntSupplier draw;
+    private final BooleanSupplier requestBreak;
+    private Activity activity = Activity.ROAMING;
+    private CompletableFuture<Boolean> breakRequest;
+    private long waitingUntil;
     private Point position;
     private long started;
     private long nextRequest;
@@ -19,7 +37,9 @@ final class RoamingDriver {
     private boolean claimed;
     private long released;
 
-    RoamingDriver(UUID id, Point position, long seed, long now) {
+    RoamingDriver(UUID id, Point position, long seed, long now, BooleanSupplier requestBreak, IntSupplier draw) {
+        this.requestBreak = requestBreak;
+        this.draw = draw;
         this.position = position;
         released = now;
         random = new SplittableRandom(seed ^ id.getMostSignificantBits() ^ id.getLeastSignificantBits());
@@ -27,13 +47,20 @@ final class RoamingDriver {
         nextReport = now;
     }
 
+    Activity activity() {
+        return activity;
+    }
+
     Point claim() {
+        if (breakRequest != null) breakRequest.cancel(false);
+        breakRequest = null;
         claimed = true;
         stop();
         return position;
     }
 
-    void release(Point last, long now) {
+    void release(Point last, long now, boolean delivered) {
+        activity = delivered ? Activity.REPOSITIONING : Activity.ROAMING;
         position = last;
         claimed = false;
         released = now;
@@ -47,18 +74,40 @@ final class RoamingDriver {
     }
 
     // Null means no GPS update is due this tick. Failed routes leave the driver in place.
-    Point tick(long now, long rosterRequested, boolean available, double speed, int heartbeatSeconds, Executor executor,
+    Point tick(long now, long rosterRequested, boolean available, boolean onBreak, double speed, int heartbeatSeconds, Executor executor,
                BiFunction<Point, Point, OsrmClient.Leg> route) {
-        if (claimed || !available || rosterRequested - released < 0) {
+        if (claimed || rosterRequested - released < 0) return null;
+        if (onBreak) {
+            stop();
+            activity = Activity.ON_BREAK;
+            breakRequest = null;
+            return heartbeat(now, heartbeatSeconds);
+        }
+        if (!available) {
             stop();
             return null;
+        }
+        if (activity == Activity.BREAK_REQUESTED) {
+            if (!breakRequest.isDone()) return heartbeat(now, heartbeatSeconds);
+            // Require a new Fleet read after the response, including ambiguous timeouts.
+            released = now;
+            activity = Activity.ROAMING;
+            var completed = breakRequest;
+            breakRequest = null;
+            completed.join();
+            return heartbeat(now, heartbeatSeconds);
+        }
+        if (activity == Activity.ON_BREAK) activity = Activity.ROAMING;
+        if (activity == Activity.WAITING) {
+            if (now - waitingUntil < 0) return heartbeat(now, heartbeatSeconds);
+            activity = Activity.ROAMING;
         }
         if (pending != null && pending.isDone()) {
             var completed = pending;
             pending = null;
             nextRequest = now + TimeUnit.SECONDS.toNanos(10);
             var leg = completed.join();
-            if (leg != null && RoamingRoute.usable(position, leg)) {
+            if (leg != null && RoamingRoute.usable(position, leg, activity == Activity.REPOSITIONING)) {
                 path = new RoadPath(leg);
                 started = now;
             }
@@ -71,15 +120,29 @@ final class RoamingDriver {
             if (path.arrived(elapsed)) {
                 path = null;
                 nextRequest = now;
+                Activity choice = Activity.choose(draw.getAsInt());
+                if (choice == Activity.WAITING) {
+                    waitingUntil = now + TimeUnit.SECONDS.toNanos(random.nextInt(15, 46));
+                } else if (choice == Activity.BREAK_REQUESTED) {
+                    breakRequest = CompletableFuture.supplyAsync(requestBreak::getAsBoolean, executor);
+                }
+                activity = choice;
             }
         }
-        if (path == null && pending == null && now - nextRequest >= 0) {
+        if ((activity == Activity.ROAMING || activity == Activity.REPOSITIONING)
+                && path == null && pending == null && now - nextRequest >= 0) {
             Point from = position;
-            Point to = RoamingRoute.destination(from, random);
+            Point to = RoamingRoute.destination(from, random, activity == Activity.REPOSITIONING);
             nextRequest = now + TimeUnit.SECONDS.toNanos(10);
             if (to != null) pending = CompletableFuture.supplyAsync(() -> route.apply(from, to), executor);
         }
-        if (!moving && now - nextReport < 0) return null;
+        if (!moving) return heartbeat(now, heartbeatSeconds);
+        nextReport = now + TimeUnit.SECONDS.toNanos(heartbeatSeconds);
+        return position;
+    }
+
+    private Point heartbeat(long now, int heartbeatSeconds) {
+        if (now - nextReport < 0) return null;
         nextReport = now + TimeUnit.SECONDS.toNanos(heartbeatSeconds);
         return position;
     }

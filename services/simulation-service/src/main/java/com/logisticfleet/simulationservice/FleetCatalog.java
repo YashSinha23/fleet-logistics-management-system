@@ -14,8 +14,8 @@ import java.util.*;
 @Component
 @Profile("simulation-catalog")
 class FleetCatalog {
-    record Driver(UUID driverId, Point location, boolean available) {}
-    private record Row(UUID driverId, Double latitude, Double longitude, Boolean available) {}
+    record Driver(UUID driverId, Point location, boolean available, boolean onBreak) {}
+    private record Row(UUID driverId, Double latitude, Double longitude, Boolean available, boolean onBreak) {}
 
     private final RestClient fleet;
     private Map<UUID, Driver> drivers = Map.of();
@@ -44,12 +44,17 @@ class FleetCatalog {
         var loaded = new HashMap<UUID, Driver>();
         for (Row row : rows) {
             var driver = new Driver(Objects.requireNonNull(row.driverId),
-                    new Point(row.latitude, row.longitude), Objects.requireNonNull(row.available));
+                    new Point(row.latitude, row.longitude), Objects.requireNonNull(row.available), row.onBreak);
             if (loaded.put(driver.driverId(), driver) != null) {
                 throw new IllegalStateException("Duplicate simulated driver");
             }
         }
         return Map.copyOf(loaded);
+    }
+
+    boolean requestBreak(UUID id) {
+        return Boolean.TRUE.equals(fleet.post().uri("/internal/v1/simulated-drivers/{id}/break", id)
+                .retrieve().body(Boolean.class));
     }
 
     Map<UUID, UUID> activeAssignments() {

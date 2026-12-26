@@ -69,7 +69,7 @@ class TripWorker {
             route = roads.route(start, point(e.pickup()), point(e.delivery()));
             trips.put(e.driverId(), new Trip(e, route, rules));
         } catch (RuntimeException failure) {
-            roaming.release(e.driverId(), start);
+            roaming.release(e.driverId(), start, false);
             throw failure;
         }
         map.observe(e.orderId(), route, route.driverStart().location(), 0, Instant.now());
@@ -90,7 +90,7 @@ class TripWorker {
             UUID driver = trip.event.driverId();
             if (!trip.event.assignmentId().equals(active.get(driver))) {
                 map.remove(trip.event.orderId(), false);
-                roaming.release(driver, trip.last);
+                roaming.release(driver, trip.last, false);
                 iterator.remove();
                 continue;
             }
@@ -98,7 +98,7 @@ class TripWorker {
                 if (advance(trip, now)) {
                     map.remove(trip.event.orderId(), true);
                     finished.add(trip.event.assignmentId());
-                    roaming.release(driver, trip.last);
+                    roaming.release(driver, trip.last, true);
                     iterator.remove();
                 }
             } catch (RuntimeException ex) {

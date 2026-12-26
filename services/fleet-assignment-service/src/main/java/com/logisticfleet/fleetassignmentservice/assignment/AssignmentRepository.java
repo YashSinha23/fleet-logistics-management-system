@@ -80,7 +80,7 @@ public class AssignmentRepository {
                 FROM drivers d
                 JOIN driver_locations l ON l.driver_id = d.id
                 WHERE d.id = :driverId
-                  AND d.available = TRUE
+                  AND d.available = TRUE AND d.break_until <= statement_timestamp()
                   AND NOT EXISTS (
                       SELECT 1
                       FROM assignments a

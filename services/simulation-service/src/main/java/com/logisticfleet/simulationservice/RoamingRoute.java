@@ -32,11 +32,11 @@ final class RoamingRoute {
         return AREA.contains(p.longitude(), p.latitude());
     }
 
-    static Point destination(Point start, SplittableRandom random) {
+    static Point destination(Point start, SplittableRandom random, boolean reposition) {
         for (int i = 0; i < 48; i++) {
             double angle = random.nextDouble(2 * Math.PI);
             // Reserve 100 m at both ends of the target range for destination snapping.
-            double radius = random.nextDouble(600, 1900);
+            double radius = reposition ? random.nextDouble(2100, 3900) : random.nextDouble(600, 1900);
             var end = new Point(start.latitude() + radius * Math.cos(angle) / 111_200,
                     start.longitude() + radius * Math.sin(angle) / 84_200);
             if (inside(end)) return end;
@@ -44,12 +44,12 @@ final class RoamingRoute {
         return null;
     }
 
-    static boolean usable(Point start, OsrmClient.Leg leg) {
+    static boolean usable(Point start, OsrmClient.Leg leg, boolean reposition) {
         var geometry = leg.geometry();
         double displacement = metres(start, geometry.getLast());
-        return displacement >= 500 && displacement <= 2000
+        return displacement >= (reposition ? 2000 : 500) && displacement <= (reposition ? 4000 : 2000)
                 && metres(start, geometry.getFirst()) <= 10
-                && leg.distanceMeters() <= 4500
+                && leg.distanceMeters() <= (reposition ? 7500 : 4500)
                 && geometry.stream().allMatch(RoamingRoute::inside);
     }
 

@@ -68,7 +68,7 @@ public class DriverStateRepository {
             SELECT d.id AS driver_id, l.latitude, l.longitude
             FROM drivers d
             JOIN driver_locations l ON l.driver_id = d.id
-                                    WHERE d.available = TRUE
+            WHERE d.available = TRUE AND d.break_until <= statement_timestamp()
               AND l.recorded_at BETWEEN :earliest AND :asOf
               AND NOT EXISTS (
                   SELECT 1

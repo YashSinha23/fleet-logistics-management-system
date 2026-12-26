@@ -23,7 +23,7 @@ public class FleetCatalogRepository {
     List<DemoLocation> demoLocations(Set<UUID> ids) {
         return jdbc.sql("""
                 SELECT d.id, d.simulated, l.latitude, l.longitude, l.recorded_at,
-                       d.available AND NOT EXISTS (
+                       d.available AND d.break_until <= statement_timestamp() AND NOT EXISTS (
                            SELECT 1 FROM assignments a WHERE a.driver_id = d.id AND a.status = 'ACTIVE'
                        ) AS idle
                 FROM drivers d LEFT JOIN driver_locations l ON l.driver_id = d.id

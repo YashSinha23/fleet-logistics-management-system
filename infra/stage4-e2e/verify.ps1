@@ -1,4 +1,5 @@
-param([string] $JavaExe, [switch] $Stage5, [switch] $CheckRoaming)
+param([string] $JavaExe, [switch] $Stage5, [switch] $CheckRoaming, [switch] $CheckBehaviour)
+if ($CheckBehaviour) { $CheckRoaming = $true }
 if ($CheckRoaming) { $Stage5 = $true }
 
 $ErrorActionPreference = 'Stop'
@@ -248,6 +249,7 @@ if ($Stage5) {
 }
 $orderProfiles = 'order-outbox-publisher,order-assignment-consumer,kafka-topics'
 if ($Stage5) { $orderProfiles += ',trip-workers' }
+if ($CheckBehaviour) { $testEnv.SIMULATION_ROAMINGSPEED = "20" }
 $savedEnv = @{}
 foreach ($name in $testEnv.Keys) {
     $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name)
