@@ -31,12 +31,14 @@ class TripWorker {
     private final KafkaTemplate<String, String> kafka;
     private final RoamingFleet roaming;
     private final DriverReports reports;
+    private final GpsOutages gps;
     private final Map<UUID, Trip> trips = new HashMap<>();
     private final Set<UUID> finished = new HashSet<>();
 
     TripWorker(TripMap map, FleetCatalog catalog, OsrmClient roads, JsonMapper json,
                KafkaTemplate<String, String> kafka, SimulationRules rules, RoamingFleet roaming,
-               DriverReports reports) {
+               DriverReports reports, GpsOutages gps) {
+        this.gps = gps;
         this.roaming = roaming;
         this.reports = reports;
         this.rules = rules;
@@ -72,7 +74,7 @@ class TripWorker {
             roaming.release(e.driverId(), start, false);
             throw failure;
         }
-        map.observe(e.orderId(), route, route.driverStart().location(), 0, Instant.now());
+        // The map receives its first point only after a successful GPS publication.
         log.info("Started simulated assignment {} for order {}", e.assignmentId(), e.orderId());
     }
 
@@ -109,13 +111,33 @@ class TripWorker {
 
     private boolean advance(Trip trip, long now) {
         var e = trip.event;
+        if (!trip.delivered) move(trip, now);
+        if (!gps.online(e.driverId())) return false;
+
+        Instant recorded = Instant.now();
+        reports.send(e.driverId(), trip.last, recorded).orTimeout(10, TimeUnit.SECONDS).join();
+        map.observe(e.orderId(), trip.plan, trip.last, trip.progress, recorded);
+        // Only two milestones can accumulate. Preserve physical arrival times and stable
+        // event IDs across an outage or a broker retry. Never replay stale GPS points.
+        while (!trip.pending.isEmpty()) {
+            Object arrival = trip.pending.getFirst();
+            kafka.send(SIMULATION_TOPIC, e.orderId().toString(), json.writeValueAsString(arrival))
+                    .orTimeout(10, TimeUnit.SECONDS).join();
+            trip.pending.removeFirst();
+            log.info("Reported {} for order {}", arrival instanceof PickupReached ? PICKUP_REACHED : DELIVERY_REACHED,
+                    e.orderId());
+        }
+        return trip.delivered;
+    }
+
+    private void move(Trip trip, long now) {
+        var e = trip.event;
         double elapsed = rules.deliverySeconds(now - trip.started);
         RoadPath road = trip.pickedUp ? trip.delivery : trip.pickup;
         Point position = road.at(elapsed);
         trip.last = position;
-        reports.send(e.driverId(), position, Instant.now()).orTimeout(10, TimeUnit.SECONDS).join();
-        map.observe(e.orderId(), trip.plan, position, (trip.pickedUp ? 1 : 0) + road.fraction(elapsed), Instant.now());
-        if (!road.arrived(elapsed)) return false;
+        trip.progress = (trip.pickedUp ? 1 : 0) + road.fraction(elapsed);
+        if (!road.arrived(elapsed)) return;
 
         Instant reached = Instant.now();
         BigDecimal lat = BigDecimal.valueOf(position.latitude()), lon = BigDecimal.valueOf(position.longitude());
@@ -125,13 +147,13 @@ class TripWorker {
                         trip.timing.measurements(trip.tripId, trip.plan, rules.deliverySeconds(now - trip.departure)))
                 : new PickupReached(trip.pickupId, PICKUP_REACHED, V1, reached, e.orderId(),
                         e.assignmentId(), e.driverId(), reached, lat, lon);
-        kafka.send(SIMULATION_TOPIC, e.orderId().toString(), json.writeValueAsString(arrival))
-                .orTimeout(10, TimeUnit.SECONDS).join();
-        log.info("Reported {} for order {}", trip.pickedUp ? DELIVERY_REACHED : PICKUP_REACHED, e.orderId());
-        if (trip.pickedUp) return true;
-        trip.pickedUp = true;
-        trip.started = now + rules.realWaitNanos(trip.timing.waitSeconds());
-        return false;
+        trip.pending.addLast(arrival);
+        if (trip.pickedUp) {
+            trip.delivered = true;
+        } else {
+            trip.pickedUp = true;
+            trip.started = now + rules.realWaitNanos(trip.timing.waitSeconds());
+        }
     }
 
     private static final class Trip {
@@ -144,7 +166,9 @@ class TripWorker {
         final long departure = System.nanoTime();
         long started = departure;
         Point last;
-        boolean pickedUp;
+        final Deque<Object> pending = new ArrayDeque<>(2);
+        double progress;
+        boolean pickedUp, delivered;
 
         Trip(DriverAssigned event, OsrmClient.Plan route, SimulationRules rules) {
             this.event = event;

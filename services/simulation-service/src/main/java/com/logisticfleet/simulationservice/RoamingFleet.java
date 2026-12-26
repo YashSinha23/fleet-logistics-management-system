@@ -25,6 +25,7 @@ class RoamingFleet {
     private final DriverReports reports;
     private final SimulationRules rules;
     private final double speed;
+    private final GpsOutages gps;
     private final Map<UUID, RoamingDriver> drivers = new HashMap<>();
     private final ScheduledExecutorService clock = Executors.newScheduledThreadPool(2);
     private final ExecutorService routes = new ThreadPoolExecutor(4, 4, 0, TimeUnit.SECONDS,
@@ -35,7 +36,7 @@ class RoamingFleet {
     private record Roster(long requested, Map<UUID, FleetCatalog.Driver> rows) {}
     private volatile Roster roster;
 
-    RoamingFleet(FleetCatalog catalog, OsrmClient roads, DriverReports reports, SimulationRules rules,
+    RoamingFleet(FleetCatalog catalog, OsrmClient roads, DriverReports reports, SimulationRules rules, GpsOutages gps,
                  @Value("${simulation.roaming-speed}") double speed) {
         if (!Double.isFinite(speed) || speed <= 0 || speed > 100)
             throw new IllegalArgumentException("simulation.roaming-speed must be positive and at most 100");
@@ -44,6 +45,7 @@ class RoamingFleet {
         this.reports = reports;
         this.rules = rules;
         this.speed = speed;
+        this.gps = gps;
     }
 
     @PostConstruct
@@ -77,6 +79,7 @@ class RoamingFleet {
 
     private void move() {
         var snapshot = roster;
+        var recovered = gps.rotate(drivers.keySet(), System.nanoTime());
         for (var entry : drivers.entrySet()) {
             UUID id = entry.getKey();
             try {
@@ -84,6 +87,7 @@ class RoamingFleet {
                 Point point;
                 Instant recorded;
                 synchronized (this) {
+                    if (recovered.contains(id)) entry.getValue().reportOnNextTick(System.nanoTime());
                     var prior = entry.getValue().activity();
                     point = entry.getValue().tick(System.nanoTime(), snapshot.requested, row != null && row.available(),
                             row != null && row.onBreak(), speed, rules.idleHeartbeatSeconds(), routes, this::route);
@@ -92,7 +96,7 @@ class RoamingFleet {
                         log.info("Driver {} activity {}", id, entry.getValue().activity());
                     }
                 }
-                if (point != null) publisher.execute(() -> publish(id, point, recorded));
+                if (point != null && gps.online(id)) publisher.execute(() -> publish(id, point, recorded));
             } catch (RuntimeException ex) {
                 log.warn("Roaming update failed for {}", id, ex);
             }
@@ -101,6 +105,7 @@ class RoamingFleet {
 
     private void publish(UUID id, Point point, Instant recorded) {
         try {
+            if (!gps.online(id)) return;
             reports.send(id, point, recorded).whenComplete((result, failure) -> {
                 if (failure != null) log.warn("Failed to publish roaming position for {}", id, failure);
             });

@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-26 (Asia/Calcutta)
-**Status:** Stage 5 Part 8 passed locally. Its root Maven and CI confirmation is unrecorded. The user confirmed Stage 6 Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed local tests. Root Maven and CI remain with the user.
+**Status:** Stage 5 Part 8 passed locally. Its root Maven and CI confirmation is unrecorded. The user confirmed Stage 6 Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). Part 5 passed locally and awaits root Maven and CI.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -202,7 +202,7 @@ The roadmap separates verified work from planned milestones. The new Stage 6 mov
 
 ### Stage 6 — Realistic fleet simulation and live driver discovery
 
-The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed local tests. Root Maven and CI remain with the user. Ask before any frontend edits, including Parts 5 and 8.
+The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). Part 5 passed locally and awaits root Maven and CI. Ask before any frontend edits, including Parts 5 and 8.
 
 | Part | Deliverable and acceptance check |
 |---|---|
@@ -236,7 +236,44 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Next — confirm Part 4 Maven and CI, then implement Stage 6 Part 5, GPS interruptions.** Ask before frontend edits. Schedule the admin-only fleet map directly after Stage 6. Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+**Next — confirm Part 5 Maven and CI, then implement Stage 6 Part 6, H3 indexing and nearby driver discovery.** Ask before frontend edits. Schedule the admin-only fleet map directly after Stage 6. Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+
+### Stage 6 Part 5 — Simulated GPS interruptions
+
+**Customer view.** The truck can keep travelling while its marker stays at the last reported position. Progress and observedAt also stay unchanged. If a driver is already offline at assignment, the first visible trip snapshot waits for the first acknowledged report. Upon recovery the map catches up to the current position. A separate stale badge would require frontend approval. The existing UI was left unchanged.
+
+**Settings.** Simulation's trip-workers profile reads these startup properties from application-trip-workers.properties. Time is measured with a monotonic clock in real seconds, independently of both movement multipliers. Decisions take effect on the next movement tick.
+
+| Property | Default | Behaviour |
+|---|---:|---|
+| simulation.gps.percent | 5 | Target share of loaded simulated drivers offline, rounded to a driver count. 0 disables interruptions. |
+| simulation.gps.min-seconds | 120 | Shortest interruption |
+| simulation.gps.max-seconds | 300 | Longest interruption, inclusive |
+| simulation.gps.warmup-seconds | 30 | Initial time for drivers to send positions before interruptions begin |
+
+GpsOutages uses simulation.seed and sorted driver IDs to choose drivers without replacement. With 100 loaded drivers the target is five offline. A recovered driver gets 60 real seconds of protection before another interruption. If there are too few eligible replacements, the target can temporarily fall short. A break and a GPS outage can overlap.
+
+**Data flow.** RoamingFleet rotates the outage set across both free and assigned drivers. RoamingDriver still moves or waits, while the publisher suppresses offline GPS samples and heartbeats. Returning eligible drivers can report immediately on the next tick. TripWorker separately advances the physical journey. It publishes a map snapshot only after Kafka acknowledges the location report. No hidden coordinates are exposed through the trip API while offline.
+
+If a stop is reached offline, TripWorker retains at most two milestones in order with their original event IDs, arrival times, coordinates and delivery measurements. Recovery sends the current GPS position and drains the milestones in order. It does not replay missed GPS points or add the reconnect wait to the measured journey. Order and Fleet still wait for Tracking to accept the events. A physically completed journey can therefore remain assigned until communication recovers. Offline timers and unsent milestones remain in memory. Restart recovery belongs to Part 9.
+
+Tracking's existing monitor opens one dispatcher alert after 30 seconds without a fresh report on an active assignment, checked every five seconds. Recovery, accepted delivery or assignment end resolves it. Fleet excludes a location older than 90 seconds from new assignments. A driver can still be assigned during the earlier part of an outage. No new database migration, endpoint or event type was needed.
+
+**Local evidence, 2026-12-26.** The targeted Java 21 run passed 38 Simulation tests and four event-contract tests with zero skips. GpsOutagesTest checked the default count, repeatability, duration bounds, recovery protection, disabled mode and invalid settings. TripGpsTest covered assignment while offline and ordered publication of both delayed stops. In isolated run 07fda798fe all 100 drivers reported before a forced 120-second outage. For order 8096d00d, alert 1 opened and the customer map kept its 15:40:16 UTC observation through the 90-second threshold. Fleet deferred a second order, which the test cancelled. GPS returned, the map caught up, the original alert resolved, delivery retained its earlier physical arrival time and Fleet released the driver. Duplicate replay left two notices and one SIMULATED summary (2,392.5 m, 298.4 estimated seconds and 571.15 simulated seconds). Exit code 0. The customer view was verified through Gateway's API, and alert history through PostgreSQL. No browser test was performed.
+
+### Part 5 testing guide
+
+1. Use JDK 21, the local Auth keys, .env, Docker Desktop and the prepared New York graph. From the Fleet root start infrastructure with `docker compose --profile kafka --profile routing up -d --wait postgres kafka osrm`. In IntelliJ reload Maven and run `mvn clean verify` on the root project. This rebuilds all jars. No manual service launches are needed for the isolated test.
+2. Reserve 15433, 19093, 18080–18082, 18084–18085 and 18090. In the IntelliJ PowerShell terminal run the command below. Adjust the Java path if needed.
+
+```powershell
+.\infra\stage4-e2e\verify.ps1 -CheckGps -JavaExe "$HOME\.jdks\openjdk-21.0.2\bin\java.exe"
+```
+
+3. CheckGps runs independently of CheckRoaming and CheckBehaviour. It keeps Tracking up and uses a disposable fleet with 40 s warm-up, 100% interrupted for 120 real seconds, 6× delivery speed, a fixed 240 simulated second pickup wait and zero extra leg delays. These test-only settings ensure an in-progress order spans the outage. Other isolated Stage 5 modes disable random GPS interruptions to keep their existing failure tests independent. Normal application defaults stay at 5%.
+4. Expect PASS lines for the open alert, frozen snapshot, stale-driver exclusion, cancelled probe, fresh positions, restored map, delivery, resolved alert and duplicate replay. The shared launcher ends with Stage 5 trip checks passed. Allow several minutes. The launcher removes its own services and volumes and restores environment variables. Inspect target/stage5-e2e/<run-id> before Maven clean if a wait fails. Check Simulation logs for GPS interrupted/restored and Tracking logs for consumer failures.
+5. Optional Postman check on the ordinary stack. Start Auth, Map - Order, Map - FleetAssignment, Map - Tracking, Map - Simulation and Gateway with the existing profiles. Use separate customer and dispatcher logins via POST http://localhost:8090/api/v1/auth/login with raw JSON email and password. Use each returned accessToken as a bearer token. Create a sample order in the existing UI. For a driver affected by GPS loss compare customer GET /api/v1/tracking/{id} responses on Gateway, including trip.position, progress and observedAt. Default interruptions are random so a particular order may stay connected.
+6. With the dispatcher token check GET /api/v1/inbox/alerts and GET /api/v1/inbox/alerts?includeResolved=true on the same Gateway. Expect one open STALE_POSITION for a qualifying assignment, then the same ID with resolvedAt set in history. The customer token should return 403 on alerts, no token 401. No frontend edits, persistent overrides or database reset are required.
 
 ### Stage 6 Part 4 — Driver activity and breaks
 
@@ -249,7 +286,7 @@ A simulated driver makes a seeded choice on reaching a roaming or repositioning 
 | 15% reposition | Pick a more distant destination 2–4 km away with at most 7.5 km by road | Yes |
 | 5% request a break | Fleet grants 60 real seconds if the simulated driver is still free | No during the granted interval |
 
-These durations and distances are demo defaults. Repositioning is random rather than demand prediction. After a completed delivery the driver first tries to reposition from the last trip point once Fleet releases the claim. Cancellation or failed routing returns to ordinary roaming. A valid assignment can interrupt waiting or repositioning. GPS heartbeats continue while waiting or on break. Deliberate GPS loss is Part 5.
+These durations and distances are demo defaults. Repositioning is random rather than demand prediction. After a completed delivery the driver first tries to reposition from the last trip point once Fleet releases the claim. Cancellation or failed routing returns to ordinary roaming. A valid assignment can interrupt waiting or repositioning. GPS heartbeats continue while waiting or on break when connected. Deliberate GPS loss is Part 5.
 
 **Ownership and race handling.** RoamingDriver chooses the activity. RoamingFleet sends break requests asynchronously via FleetCatalog. The protected internal POST /internal/v1/simulated-drivers/{id}/break uses X-Simulation-Key and no body. A true response means Fleet accepted the request. False means no eligible row changed. A request alone does not reserve the driver. Simulation waits for a fresh roster after the response. The catalog returns onBreak and effective available. An unknown or unavailable roster never grants permission to move.
 
@@ -281,7 +318,7 @@ The break deadline survives a restart. Waiting and road progress remain in memor
 3. Four background workers request routes. The movement loop never waits for an unfinished route. When a route becomes ready the driver caches its RoadPath and advances along its geometry using elapsed monotonic time. Each arrival queues a new destination. Failed or unsuitable routes cause a retry after ten seconds, rounded to ticks. Available drivers awaiting roads send periodic heartbeats. No straight-line fallback crosses buildings or water.
 4. The trip-workers setting `simulation.roaming-speed=1` means real-time OSRM movement. Valid values are finite, above zero and at most 100. Delivery speed stays independently configurable at 10× by default. Moving drivers publish DriverLocationReported every tick (default 5 s). Available stationary drivers use idle-heartbeat-seconds (default 30 s). DriverReports shares the event contract with deliveries. The separate bounded roaming publisher can drop samples under prolonged backpressure. Tracking retains accepted history and Fleet keeps the newest location.
 5. On a valid active DriverAssigned, TripWorker claims the driver under the movement lock, discards pending and cached roaming routes and routes from the last simulated point. Fleet's assignment start remains the location it used when reserving the driver. Those two positions can differ by reporting lag. While claimed, even a stale available snapshot cannot resume roaming. Delivery or release returns the last trip point to roaming. A fresh Fleet availability observation is required before movement resumes. TripMap retains the customer's completed position separately.
-6. Part 4 implements waiting, repositioning and breaks. Deliberate GPS outages, nearby candidate display and restart recovery remain later work. Simulation still keeps route progress in memory. Let active deliveries finish before restarting it.
+6. Part 4 implements waiting, repositioning and breaks. Part 5 introduces GPS outages. Nearby candidate display and restart recovery remain later work. Simulation still keeps route progress in memory. Let active deliveries finish before restarting it.
 
 **Isolated verification.** With the packaged jars, Auth keys, Docker Desktop and local New York OSRM running, execute from the Fleet root in PowerShell with JDK 21.
 
@@ -315,7 +352,7 @@ docker exec fleet-postgres psql -U fleet_admin -d tracking_db -c "SELECT count(*
 4. Planning finishes before writes. A routing failure or exhausting 80 attempts for one driver aborts placement. The same seed, retained positions, target set and OSRM graph reproduce the layout. Ordinary restarts with all positions present make no Fleet placement requests. Simulation continues to load and snap the catalog on its own startup.
 5. Standalone `--redistribute-idle` targets only existing simulated demo drivers with a position, available=true and no ACTIVE assignment. Fleet locks each candidate via AssignmentRepository, checks its timestamp and writes a newer point in one transaction. A conflict aborts the batch. This changes latest locations and freshness without deleting orders, history or assignments. Stop Fleet and Simulation before use so old in-memory positions cannot overwrite the new layout.
 
-Nearby drivers can still share streets and the sample order always uses the same two stops. Part 2 changes initial placement only. Part 3 adds roaming. GPS interruptions, H3 discovery, search delays and the candidate map remain future work.
+Nearby drivers can still share streets and the sample order always uses the same two stops. Part 2 changes initial placement only. Part 3 adds roaming. H3 discovery, search delays and the candidate map remain future work.
 
 ### Stage 6 Part 2 — Complete testing guide
 
@@ -377,7 +414,7 @@ The trip-workers profile binds SimulationRules from services/simulation-service/
 
 TripTiming draws once per assignment using the seed and assignment ID. Draws are repeatable for those inputs, independent of route estimates. Stationary legs receive no travel delay. TripWorker uses monotonic elapsed time for movement and measured trip duration. At 10×, five real seconds advance travel by 50 simulated seconds. A 30 simulated second wait is converted back to three real seconds, rounded up to nanoseconds. The next tick observes progress, so the total can exceed the sum of estimates and delays. Report timestamps, alerts and eligibility use real time. Slow network calls can still delay a tick.
 
-Driver count, freshness, alert thresholds and assignment radius remain with the existing services. Part 3 adds an independent roaming speed. GPS interruptions and random discovery deadlines are planned. Assignment currently starts immediately.
+Driver count, freshness, alert thresholds and assignment radius remain with the existing services. Part 3 adds an independent roaming speed. GPS interruptions are implemented in Part 5 and random discovery deadlines are planned for Part 7. Assignment currently starts immediately.
 
 **Local evidence for 6.1.** Java 21 offline packaging of Simulation and its dependencies passed with 24 Simulation tests, zero skipped. In the isolated Stage 5 regression, order 853f3662 reached pickup while Tracking was stopped. After restart the order reached DELIVERED and Fleet released the driver. A direct read of the disposable summary confirmed the override values of 36 s wait and zero extra delays on both legs. The 2,157.1 m route had a 267.8 s OSRM estimate and 362.74 simulated seconds including tick rounding. Replaying both arrivals with old and new IDs left two notices and one summary. The launcher exited successfully and removed its stack. Root clean verify and push remain with the user.
 
@@ -656,4 +693,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–3 passed. Part 4 awaits root verification and CI. Parts 5–10 and Stages 7–15 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–4 passed. Part 5 awaits root verification and CI. Parts 6–10 and Stages 7–15 are pending.

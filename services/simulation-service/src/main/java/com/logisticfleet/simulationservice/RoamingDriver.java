@@ -47,6 +47,10 @@ final class RoamingDriver {
         nextReport = now;
     }
 
+    void reportOnNextTick(long now) {
+        nextReport = now;
+    }
+
     Activity activity() {
         return activity;
     }

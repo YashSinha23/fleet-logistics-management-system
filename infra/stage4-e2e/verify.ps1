@@ -1,4 +1,6 @@
-param([string] $JavaExe, [switch] $Stage5, [switch] $CheckRoaming, [switch] $CheckBehaviour)
+param([string] $JavaExe, [switch] $Stage5, [switch] $CheckRoaming, [switch] $CheckBehaviour, [switch] $CheckGps)
+if ($CheckGps -and ($CheckRoaming -or $CheckBehaviour)) { throw 'Run the GPS outage scenario separately.' }
+if ($CheckGps) { $Stage5 = $true }
 if ($CheckBehaviour) { $CheckRoaming = $true }
 if ($CheckRoaming) { $Stage5 = $true }
 
@@ -250,6 +252,19 @@ if ($Stage5) {
 $orderProfiles = 'order-outbox-publisher,order-assignment-consumer,kafka-topics'
 if ($Stage5) { $orderProfiles += ',trip-workers' }
 if ($CheckBehaviour) { $testEnv.SIMULATION_ROAMINGSPEED = "20" }
+# Keep unrelated regression scenarios independent of random GPS interruptions.
+if ($Stage5) { $testEnv.SIMULATION_GPS_PERCENT = '0' }
+if ($CheckGps) {
+    $testEnv.SIMULATION_GPS_PERCENT = '100'
+    $testEnv.SIMULATION_GPS_WARMUPSECONDS = '40'
+    $testEnv.SIMULATION_GPS_MINSECONDS = '120'
+    $testEnv.SIMULATION_GPS_MAXSECONDS = '120'
+    $testEnv.SIMULATION_DELIVERYSPEED = '6'
+    $testEnv.SIMULATION_MINWAITSECONDS = '240'
+    $testEnv.SIMULATION_MAXWAITSECONDS = '240'
+    $testEnv.SIMULATION_MAXPICKUPDELAYSECONDS = '0'
+    $testEnv.SIMULATION_MAXDELIVERYDELAYSECONDS = '0'
+}
 $savedEnv = @{}
 foreach ($name in $testEnv.Keys) {
     $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name)

@@ -35,31 +35,49 @@ if ($CheckBehaviour) {
     } 90 | Out-Null
     Write-Host 'PASS: Fleet automatically restored eligibility after the break.'
 }
-Stop-App 'tracking-service'
-Copy-Item "$logDir/tracking-service.log" "$logDir/tracking-before-stop.log"
+if (-not $CheckGps) {
+    Stop-App 'tracking-service'
+    Copy-Item "$logDir/tracking-service.log" "$logDir/tracking-before-stop.log"
+}
 
 $pickup = @{ address = 'Midtown'; latitude = 40.758; longitude = -73.98 }
 $orderId = New-PendingOrder
 $mapPath = "/api/v1/tracking/$orderId"
-Write-Host "Tracking stopped. Waiting for pickup on the live map for $orderId."
-$view = Wait-For 'arrival while Tracking is offline' {
-    $snapshot = Invoke-Api GET $mapPath 200
-    if ($snapshot.trip.progress -ge 1) { $snapshot }
-} 240
-Assert-Condition ($view.order.status -eq 'ASSIGNED') 'Order advanced without Tracking.'
-Assert-Condition ($view.trip.toPickup.Count -ge 2 -and $view.trip.toDelivery.Count -ge 2 -and
-    $null -ne $view.trip.position) 'Missing map geometry or position.'
-Assert-Condition ((Read-Database tracking_db "SELECT count(*) FROM trip_milestones WHERE order_id='$orderId'") -eq '0') 'Unexpected persisted arrival.'
-Write-Host 'PASS: live route reached pickup while Order remained ASSIGNED. Restarting Tracking.'
-Start-App 'tracking-service' 18084 'trip-workers'
-Wait-For 'delivery after Tracking restart' {
+if ($CheckGps) {
+    . (Join-Path $PSScriptRoot 'gps.ps1')
+} else {
+    Write-Host "Tracking stopped. Waiting for pickup on the live map for $orderId."
+    $view = Wait-For 'arrival while Tracking is offline' {
+        $snapshot = Invoke-Api GET $mapPath 200
+        if ($snapshot.trip.progress -ge 1) { $snapshot }
+    } 240
+    Assert-Condition ($view.order.status -eq 'ASSIGNED') 'Order advanced without Tracking.'
+    Assert-Condition ($view.trip.toPickup.Count -ge 2 -and $view.trip.toDelivery.Count -ge 2 -and
+        $null -ne $view.trip.position) 'Missing map geometry or position.'
+    Assert-Condition ((Read-Database tracking_db "SELECT count(*) FROM trip_milestones WHERE order_id='$orderId'") -eq '0') 'Unexpected persisted arrival.'
+    Write-Host 'PASS: live route reached pickup while Order remained ASSIGNED. Restarting Tracking.'
+    Start-App 'tracking-service' 18084 'trip-workers'
+}
+Wait-For 'delivery after recovery' {
     $snapshot = Invoke-Api GET $mapPath 200
     $snapshot.order.status -eq 'DELIVERED' -and $snapshot.trip.progress -eq 2
 } 300 | Out-Null
 Wait-For 'completed assignment and available driver' {
     (Read-Database $fleetDb "SELECT a.status || '|' || d.available::text FROM assignments a JOIN drivers d ON d.id=a.driver_id WHERE a.order_id='$orderId'") -eq 'COMPLETED|true'
 } | Out-Null
-Write-Host 'PASS: Tracking recovered, order delivered and driver released.'
+Write-Host 'PASS: order delivered and driver released.'
+if ($CheckGps) {
+    Wait-For 'the same alert to resolve' {
+        (Read-Database tracking_db "SELECT count(*) FROM dispatcher_alerts WHERE order_id='$orderId' AND id=$alertId AND resolved_at IS NOT NULL") -eq '1'
+    } | Out-Null
+    $evidence = Read-Database tracking_db @"
+SELECT count(*) = 1 AND bool_and(m.reached_at < m.accepted_at - interval '5 seconds')
+FROM trip_milestones m WHERE order_id='$orderId' AND milestone='DeliveryReached'
+"@
+    Assert-Condition ($evidence -eq 't') 'Delivery was not observed during the interruption.'
+    Assert-Condition ((Read-Database tracking_db "SELECT count(*) FROM dispatcher_alerts WHERE order_id='$orderId'") -eq '1') 'Unexpected duplicate alerts.'
+    Write-Host "PASS: alert $alertId resolved and the delayed delivery kept its original arrival time."
+}
 
 # Rebuild valid envelopes with original IDs, then fresh IDs for the same stops.
 # The last fresh ID is a processing barrier on the same Kafka partition.
