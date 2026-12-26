@@ -1,6 +1,5 @@
 package com.logisticfleet.simulationservice;
 
-import jakarta.annotation.PostConstruct;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,33 +29,22 @@ class TripWorker {
     private final OsrmClient roads;
     private final JsonMapper json;
     private final KafkaTemplate<String, String> kafka;
-    private final Map<UUID, Point> positions = new HashMap<>();
+    private final RoamingFleet roaming;
+    private final DriverReports reports;
     private final Map<UUID, Trip> trips = new HashMap<>();
     private final Set<UUID> finished = new HashSet<>();
-    private long nextHeartbeat;
 
     TripWorker(TripMap map, FleetCatalog catalog, OsrmClient roads, JsonMapper json,
-               KafkaTemplate<String, String> kafka, SimulationRules rules) {
+               KafkaTemplate<String, String> kafka, SimulationRules rules, RoamingFleet roaming,
+               DriverReports reports) {
+        this.roaming = roaming;
+        this.reports = reports;
         this.rules = rules;
         this.map = map;
         this.catalog = catalog;
         this.roads = roads;
         this.json = json;
         this.kafka = kafka;
-    }
-
-    @PostConstruct
-    void initialize() {
-        for (var driver : catalog.drivers().values()) {
-            try {
-                positions.put(driver.driverId(), roads.snap(driver.location()).location());
-            } catch (org.springframework.web.server.ResponseStatusException ex) {
-                if (ex.getStatusCode().value() != 422) throw ex;
-                log.warn("Skipping unsnappable simulated driver {}", driver.driverId());
-            }
-        }
-        if (positions.isEmpty()) throw new IllegalStateException("No road positions available");
-        nextHeartbeat = System.nanoTime();
     }
 
     @KafkaListener(topics = FLEET_TOPIC, groupId = "simulation-trips-v1")
@@ -70,10 +58,20 @@ class TripWorker {
         if (finished.contains(e.assignmentId())
                 || (existing != null && existing.event.assignmentId().equals(e.assignmentId()))) return;
         if (!e.assignmentId().equals(catalog.activeAssignments().get(e.driverId()))) return;
-        if (!positions.containsKey(e.driverId())) throw new IllegalArgumentException("Unknown simulated driver");
-        var route = roads.route(point(e.driverStart()), point(e.pickup()), point(e.delivery()));
-        if (existing != null) map.remove(existing.event.orderId(), false);
-        trips.put(e.driverId(), new Trip(e, route, rules));
+        Point start = roaming.claim(e.driverId());
+        if (existing != null) {
+            start = existing.last;
+            trips.remove(e.driverId());
+            map.remove(existing.event.orderId(), false);
+        }
+        OsrmClient.Plan route;
+        try {
+            route = roads.route(start, point(e.pickup()), point(e.delivery()));
+            trips.put(e.driverId(), new Trip(e, route, rules));
+        } catch (RuntimeException failure) {
+            roaming.release(e.driverId(), start);
+            throw failure;
+        }
         map.observe(e.orderId(), route, route.driverStart().location(), 0, Instant.now());
         log.info("Started simulated assignment {} for order {}", e.assignmentId(), e.orderId());
     }
@@ -92,6 +90,7 @@ class TripWorker {
             UUID driver = trip.event.driverId();
             if (!trip.event.assignmentId().equals(active.get(driver))) {
                 map.remove(trip.event.orderId(), false);
+                roaming.release(driver, trip.last);
                 iterator.remove();
                 continue;
             }
@@ -99,17 +98,12 @@ class TripWorker {
                 if (advance(trip, now)) {
                     map.remove(trip.event.orderId(), true);
                     finished.add(trip.event.assignmentId());
+                    roaming.release(driver, trip.last);
                     iterator.remove();
                 }
             } catch (RuntimeException ex) {
                 log.warn("Retrying simulated assignment {} on next tick", trip.event.assignmentId(), ex);
             }
-        }
-        if (now - nextHeartbeat >= 0) {
-            var sends = positions.entrySet().stream().filter(row -> !active.containsKey(row.getKey()))
-                    .map(row -> report(row.getKey(), row.getValue())).toArray(java.util.concurrent.CompletableFuture[]::new);
-            java.util.concurrent.CompletableFuture.allOf(sends).orTimeout(10, TimeUnit.SECONDS).join();
-            nextHeartbeat = now + TimeUnit.SECONDS.toNanos(rules.idleHeartbeatSeconds());
         }
     }
 
@@ -118,8 +112,8 @@ class TripWorker {
         double elapsed = rules.deliverySeconds(now - trip.started);
         RoadPath road = trip.pickedUp ? trip.delivery : trip.pickup;
         Point position = road.at(elapsed);
-        positions.put(e.driverId(), position);
-        report(e.driverId(), position).orTimeout(10, TimeUnit.SECONDS).join();
+        trip.last = position;
+        reports.send(e.driverId(), position, Instant.now()).orTimeout(10, TimeUnit.SECONDS).join();
         map.observe(e.orderId(), trip.plan, position, (trip.pickedUp ? 1 : 0) + road.fraction(elapsed), Instant.now());
         if (!road.arrived(elapsed)) return false;
 
@@ -140,13 +134,6 @@ class TripWorker {
         return false;
     }
 
-    private java.util.concurrent.CompletableFuture<?> report(UUID driver, Point point) {
-        Instant now = Instant.now();
-        var report = new DriverLocationReported(UUID.randomUUID(), DRIVER_LOCATION_REPORTED, V1, now, driver,
-                BigDecimal.valueOf(point.latitude()), BigDecimal.valueOf(point.longitude()), now);
-        return kafka.send(SIMULATION_TOPIC, driver.toString(), json.writeValueAsString(report));
-    }
-
     private static final class Trip {
         final DriverAssigned event;
         final RoadPath pickup, delivery;
@@ -156,11 +143,13 @@ class TripWorker {
         final TripTiming timing;
         final long departure = System.nanoTime();
         long started = departure;
+        Point last;
         boolean pickedUp;
 
         Trip(DriverAssigned event, OsrmClient.Plan route, SimulationRules rules) {
             this.event = event;
             plan = route;
+            last = route.driverStart().location();
             timing = TripTiming.forAssignment(event.assignmentId(), route, rules);
             pickup = new RoadPath(route.toPickup(), timing.pickupDelaySeconds());
             delivery = new RoadPath(route.toDelivery(), timing.deliveryDelaySeconds());

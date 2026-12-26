@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-25 (Asia/Calcutta)
-**Status:** Stage 5 Part 8 passed locally. Its root Maven and CI confirmation is unrecorded. The user confirmed Stage 6 Part 1 Maven and GitHub CI passed (1cebebf). Part 2 is implemented and awaits user testing, root Maven and CI.
+**Status:** Stage 5 Part 8 passed locally. Its root Maven and CI confirmation is unrecorded. The user confirmed Stage 6 Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). Part 3 is implemented and awaits user testing, Maven and CI.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -99,7 +99,7 @@ Keep raw order coordinates as the source of truth. Do **not** store an H3 cell i
 ### Repeatable simulation
 
 - Initial operating area: **Manhattan, New York City**. Fleet seeds **100** reproducible simulated driver records; Simulation Service obtains their IDs through a Fleet API, without reading Fleet's database.
-- Initial trip time factor: **10×**. Moving drivers report positions every **5 seconds**; idle drivers send a heartbeat every **30 seconds**. The 90-second assignment freshness limit supersedes an earlier 20-second proposal, which would have incorrectly excluded healthy idle drivers.
+- Initial trip time factor: **10×**. Moving drivers report positions every **5 seconds**; stationary available drivers send a heartbeat every **30 seconds**. The 90-second assignment freshness limit supersedes an earlier 20-second proposal, which would have incorrectly excluded healthy idle drivers.
 - Stage 5 requires local OSRM with OpenStreetMap road data. Snap simulated starts to reachable Manhattan roads and validate the snap distance. Route driver to pickup and pickup to delivery. Advance along each road geometry using elapsed simulation time and cumulative segment distance. Simulation reports arrivals and Tracking validates them. Stage 3 retains Haversine ranking.
 - Begin collecting labelled synthetic trip records in Stage 5 for Stage 10. Link trip and assignment IDs to pickup and delivery coordinates, road distance, estimated and simulated actual duration, time of day, waiting time, assignment duration, delay factors and completion time. Vary waiting and delays independently of routing estimates. Separate prediction-time features from observed outcomes.
 - Tracking stores accepted raw pings for **7 days** and retains compact completed-trip summaries for reporting and later ML. The exact summary retention duration is not locked.
@@ -201,7 +201,7 @@ The roadmap separates verified work from planned milestones. The new Stage 6 mov
 
 ### Stage 6 — Realistic fleet simulation and live driver discovery
 
-The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). Part 2 is implemented and awaits user testing, root Maven and CI. Ask before any frontend edits, including Parts 5 and 8.
+The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). Part 3 is implemented and awaits user testing, Maven and CI. Ask before any frontend edits, including Parts 5 and 8.
 
 | Part | Deliverable and acceptance check |
 |---|---|
@@ -233,11 +233,44 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Next — verify Stage 6 Part 2, then implement Part 3 continuous road roaming.** The user is running the tests, Maven and push. Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+**Next — verify Stage 6 Part 3, then implement Part 4 driver behaviour.** The user is running the tests, Maven and push. Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+
+### Stage 6 Part 3 — Continuous road roaming
+
+**Implemented, awaiting user testing.** With trip-workers enabled, available simulated drivers move even with no browser session or orders. The customer still sees only their own assigned trip. No new endpoint, schema, Kafka topic or frontend change was added.
+
+1. RoamingFleet loads the startup positions through FleetCatalog, snaps them to roads and creates one RoamingDriver per usable driver. Each driver uses the simulation seed and its UUID for an independent sequence. A separate task refreshes Fleet availability every tick. Unavailable or missing drivers stop roaming. A failed refresh pauses roaming until Fleet responds again. The roster of IDs is established at startup.
+2. Route requests start at staggered offsets within the first 15 seconds, rounded to ticks. RoamingRoute samples a nearby destination inside an approximate Manhattan outline. OsrmClient requests a single driving leg. Accepted geometry stays inside the demo outline at its vertices. The snapped endpoint must be roughly 500–2,000 m away in straight-line distance, the road journey at most 4.5 km, and the start within 10 m of the latest position. This is a simulation boundary, not an authoritative geographic polygon. A driver outside it can remain stationary.
+3. Four background workers request routes. The movement loop never waits for an unfinished route. When a route becomes ready the driver caches its RoadPath and advances along its geometry using elapsed monotonic time. Each arrival queues a new destination. Failed or unsuitable routes cause a retry after ten seconds, rounded to ticks. Available drivers awaiting roads send periodic heartbeats. No straight-line fallback crosses buildings or water.
+4. The trip-workers setting `simulation.roaming-speed=1` means real-time OSRM movement. Valid values are finite, above zero and at most 100. Delivery speed stays independently configurable at 10× by default. Moving drivers publish DriverLocationReported every tick (default 5 s). Available stationary drivers use idle-heartbeat-seconds (default 30 s). DriverReports shares the event contract with deliveries. The separate bounded roaming publisher can drop samples under prolonged backpressure. Tracking retains accepted history and Fleet keeps the newest location.
+5. On a valid active DriverAssigned, TripWorker claims the driver under the movement lock, discards pending and cached roaming routes and routes from the last simulated point. Fleet's assignment start remains the location it used when reserving the driver. Those two positions can differ by reporting lag. While claimed, even a stale available snapshot cannot resume roaming. Delivery or release returns the last trip point to roaming. A fresh Fleet availability observation is required before movement resumes. TripMap retains the customer's completed position separately.
+6. Part 4 adds activity choices such as waiting and breaks. Deliberate GPS outages, nearby candidate display and restart recovery remain later work. Simulation still keeps route progress in memory. Let active deliveries finish before restarting it.
+
+**Isolated verification.** With the packaged jars, Auth keys, Docker Desktop and local New York OSRM running, execute from the Fleet root in PowerShell with JDK 21.
+
+```powershell
+.\infra\stage4-e2e\verify.ps1 -CheckRoaming -JavaExe "$HOME\.jdks\openjdk-21.0.2\bin\java.exe"
+```
+
+The switch includes the Stage 5 delivery and recovery scenario. Expect at least 80 of 100 drivers to report three or more distinct positions before any booking, successful delivery after Tracking recovery, two notices and one summary after replay, then at least three distinct positions from the released driver after delivery while the completed map stays fixed. These are acceptance criteria, not measured results.
+
+### Stage 6 Part 3 — Complete testing guide
+
+1. In IntelliJ use JDK 21 and Reload All Maven Projects. Start Docker Desktop. From the repository root run `docker compose --profile kafka --profile routing up -d --wait postgres kafka osrm`. Use the prepared New York graph, local .env and Auth PEM keys. In the Maven tool window execute `mvn clean verify` at the root. RoamingDriverTest covers movement, route reuse, assignment, a stalled request, unavailable roads and rejection of unsuitable geometry. OsrmClientTest covers the two-waypoint route response.
+2. Run the isolated command above after packaging. Leave 15433, 19093, 18080–18082, 18084–18085 and 18090 free. The launcher starts the isolated services and cleans them up on exit. Look for both roaming PASS lines and the Stage 5 pass line. Each movement check allows 150 seconds. If a check fails, inspect target/stage5-e2e/<run-id> before Maven clean, especially Simulation, Fleet and Tracking logs. The ordinary OSRM container stays up.
+3. To observe your usual fleet, wait for active trips to finish. Start Auth, Map - Order, Map - FleetAssignment, Map - Tracking, Map - Simulation and Gateway in that order. Use the existing profiles. A fresh seed needs OSRM. Existing locations are preserved, so use the Part 2 maintenance instructions only if you still need redistribution. Do not run redistribution while Simulation is moving drivers.
+4. Without creating an order, GET `http://127.0.0.1:8082/internal/v1/simulated-drivers` in Postman with No Auth. Expect 401 without X-Simulation-Key. Add that header using the local SIMULATION_CATALOG_KEY from Postman Vault, expect 200. Compare the same available driver IDs over 30–60 seconds. For a database check after about a minute, run this read-only command. It counts drivers reporting different coordinates. On the normal stack, active delivery drivers are included.
+
+```powershell
+docker exec fleet-postgres psql -U fleet_admin -d tracking_db -c "SELECT count(*) AS moving FROM (SELECT driver_id FROM driver_location_reports WHERE recorded_at > now() - interval '60 seconds' GROUP BY driver_id HAVING count(DISTINCT (latitude,longitude)) >= 3) m"
+```
+
+5. Start Vite using the existing Stage 5 instructions. Sign in and create a sample order. Note the assigned driver via the same protected Fleet endpoint with `/active` appended. Follow the pickup and delivery on the existing map. After delivery compare the driver's coordinates again. The driver can move while the selected completed order remains at delivery. If a new order claims that driver immediately, use the isolated run to check resumption instead.
+6. Optional speed check and cleanup. Add `--simulation.roaming-speed=2` to Map - Simulation program arguments alongside its existing profile. Restart between trips, observe faster roaming, then remove only this override and restart. Zero must prevent startup. No changes to frontend files, persistent worker profiles or database cleanup are required.
 
 ### Stage 6 Part 2 — Manhattan driver placement
 
-**Implemented, awaiting user testing.** Fleet owns placement because it owns driver identity and the latest location. The fleet-demo profile still creates SIM-NYC-001 through SIM-NYC-100 with the original deterministic UUIDs. Normal startup fills missing positions only. Existing positions, timestamps and reservations survive ordinary restarts. A new seed by itself will not change the current fleet.
+**Verified by the user (32173d3).** Fleet owns placement because it owns driver identity and the latest location. The fleet-demo profile still creates SIM-NYC-001 through SIM-NYC-100 with the original deterministic UUIDs. Normal startup fills missing positions only. Existing positions, timestamps and reservations survive ordinary restarts. A new seed by itself will not change the current fleet.
 
 1. FleetDemoSeeder reads a snapshot of the 100 known demo IDs through FleetCatalogRepository. ManhattanLayout samples a separate pseudorandom stream per numbered slot using `fleet.demo.seed` (default 0) plus its number. This setting is independent of Simulation's trip timing seed.
 2. The twelve interior sampling rectangles allocate 3 Inwood, 4 Washington Heights, 5 Harlem, 10 Upper West Side, 10 Upper East Side, 8 Hell's Kitchen, 18 Midtown, 8 Chelsea, 8 Greenwich Village, 8 East Village, 8 SoHo/Tribeca and 10 Financial District. These are approximations for demo coverage. They do not model exact borough polygons or real demand.
@@ -245,7 +278,7 @@ The initial version excludes real payment integration, a real driver mobile app,
 4. Planning finishes before writes. A routing failure or exhausting 80 attempts for one driver aborts placement. The same seed, retained positions, target set and OSRM graph reproduce the layout. Ordinary restarts with all positions present make no Fleet placement requests. Simulation continues to load and snap the catalog on its own startup.
 5. Standalone `--redistribute-idle` targets only existing simulated demo drivers with a position, available=true and no ACTIVE assignment. Fleet locks each candidate via AssignmentRepository, checks its timestamp and writes a newer point in one transaction. A conflict aborts the batch. This changes latest locations and freshness without deleting orders, history or assignments. Stop Fleet and Simulation before use so old in-memory positions cannot overwrite the new layout.
 
-Nearby drivers can still share streets and the sample order always uses the same two stops. Part 2 changes initial placement only. Idle roaming, GPS interruptions, H3 discovery, search delays and the candidate map remain future work.
+Nearby drivers can still share streets and the sample order always uses the same two stops. Part 2 changes initial placement only. Part 3 adds roaming. GPS interruptions, H3 discovery, search delays and the candidate map remain future work.
 
 ### Stage 6 Part 2 — Complete testing guide
 
@@ -307,7 +340,7 @@ The trip-workers profile binds SimulationRules from services/simulation-service/
 
 TripTiming draws once per assignment using the seed and assignment ID. Draws are repeatable for those inputs, independent of route estimates. Stationary legs receive no travel delay. TripWorker uses monotonic elapsed time for movement and measured trip duration. At 10×, five real seconds advance travel by 50 simulated seconds. A 30 simulated second wait is converted back to three real seconds, rounded up to nanoseconds. The next tick observes progress, so the total can exceed the sum of estimates and delays. Report timestamps, alerts and eligibility use real time. Slow network calls can still delay a tick.
 
-Driver count, freshness, alert thresholds and assignment radius remain with the existing services. Future roaming speed, GPS interruption settings and random discovery deadlines belong to their implementing parts. Idle drivers still send stationary heartbeats and assignment still starts immediately.
+Driver count, freshness, alert thresholds and assignment radius remain with the existing services. Part 3 adds an independent roaming speed. GPS interruptions and random discovery deadlines are planned. Assignment currently starts immediately.
 
 **Local evidence for 6.1.** Java 21 offline packaging of Simulation and its dependencies passed with 24 Simulation tests, zero skipped. In the isolated Stage 5 regression, order 853f3662 reached pickup while Tracking was stopped. After restart the order reached DELIVERED and Fleet released the driver. A direct read of the disposable summary confirmed the override values of 36 s wait and zero extra delays on both legs. The 2,157.1 m route had a 267.8 s OSRM estimate and 362.74 simulated seconds including tick rounding. Replaying both arrivals with old and new IDs left two notices and one summary. The launcher exited successfully and removed its stack. Root clean verify and push remain with the user.
 
@@ -586,4 +619,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Part 1 passed Maven and CI. Part 2 awaits user verification. Parts 3–10 and Stages 7–15 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–2 passed. Part 3 awaits user verification. Parts 4–10 and Stages 7–15 are pending.

@@ -5,6 +5,18 @@ Wait-For 'Tracking startup' { Test-Http 'http://127.0.0.1:18084/actuator/health'
 Wait-For 'simulated driver reports' {
     (Read-Database tracking_db 'SELECT count(distinct driver_id) FROM driver_location_reports') -eq '100'
 } 120 | Out-Null
+if ($CheckRoaming) {
+    # A heartbeat repeats one point. Require real motion before any orders exist.
+    Wait-For 'at least 80 drivers reporting multiple positions without orders' {
+        (Read-Database tracking_db @"
+SELECT count(*) >= 80 FROM (
+    SELECT driver_id FROM driver_location_reports GROUP BY driver_id
+    HAVING count(DISTINCT (latitude, longitude)) >= 3
+) moving
+"@) -eq 't'
+    } 150 | Out-Null
+    Write-Host 'PASS: at least 80 drivers moved before any order.'
+}
 Stop-App 'tracking-service'
 Copy-Item "$logDir/tracking-service.log" "$logDir/tracking-before-stop.log"
 
@@ -64,4 +76,19 @@ $notices = Invoke-Api GET '/api/v1/inbox/notifications' 200
 Assert-Condition ($notices.Count -eq 2 -and $notices[0].orderId -eq $orderId -and
     $notices[1].orderId -eq $orderId -and ($notices.type -join ',') -eq 'PARCEL_DELIVERED,PARCEL_PICKED_UP') 'Unexpected customer inbox.'
 Write-Host "PASS: replay left two notices and one summary (source|metres|estimate seconds|actual seconds): $summary"
+if ($CheckRoaming) {
+    $final = Invoke-Api GET $mapPath 200
+    Wait-For 'released driver to resume roaming' {
+        (Read-Database tracking_db @"
+SELECT count(DISTINCT (r.latitude, r.longitude)) >= 3
+FROM driver_location_reports r JOIN trip_milestones m ON r.driver_id=m.driver_id
+WHERE m.order_id='$orderId' AND m.milestone='DeliveryReached' AND r.recorded_at > m.reached_at
+"@) -eq 't'
+    } 150 | Out-Null
+    $later = Invoke-Api GET $mapPath 200
+    Assert-Condition ($later.trip.progress -eq 2 -and
+        $later.trip.position.latitude -eq $final.trip.position.latitude -and
+        $later.trip.position.longitude -eq $final.trip.position.longitude) 'Completed map followed the roaming driver.'
+    Write-Host 'PASS: driver resumed roaming and the completed map stayed at delivery.'
+}
 Write-Host 'Stage 5 trip checks passed.'

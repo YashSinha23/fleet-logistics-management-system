@@ -1,4 +1,5 @@
-param([string] $JavaExe, [switch] $Stage5)
+param([string] $JavaExe, [switch] $Stage5, [switch] $CheckRoaming)
+if ($CheckRoaming) { $Stage5 = $true }
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path

@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the working implementation through Stage 6 Part 2 (verification pending). This guide is self-contained. The separate Logistics_Fleet_Management_System_Handoff.md tracks the roadmap, run configurations and verification steps.
+This guide covers the working implementation through Stage 6 Part 3 (verification pending). This guide is self-contained. The separate Logistics_Fleet_Management_System_Handoff.md tracks the roadmap, run configurations and verification steps.
 
 ## The short explanation
 
@@ -61,7 +61,7 @@ With no eligible driver, the order stays PENDING. A worker scans up to 20 due re
 
 ### 3. Turning an assignment into motion
 
-Order consumes DriverAssigned and binds the new assignment ID and driver ID while switching PENDING to ASSIGNED. Simulation independently consumes the same event. It retrieves simulated drivers from Fleet via `GET /internal/v1/simulated-drivers` with X-Simulation-Key, snaps their starting positions to roads and checks active reservations at `/internal/v1/simulated-drivers/active`. Idle drivers send heartbeats about every 30 seconds. This keeps their positions fresh enough for selection.
+Order consumes DriverAssigned and binds the new assignment ID and driver ID while switching PENDING to ASSIGNED. Simulation independently consumes the same event. It retrieves simulated drivers from Fleet via `GET /internal/v1/simulated-drivers` with X-Simulation-Key, snaps their starting positions to roads and checks active reservations at `/internal/v1/simulated-drivers/active`. Available drivers now roam between orders, with heartbeats about every 30 seconds when stationary. This keeps their positions fresh enough for selection.
 
 OsrmClient calls local OSRM using longitude first. It checks snap distance (100 m by default), validates GeoJSON geometry and splits the road route into driver-to-pickup and pickup-to-delivery legs. A stationary leg can take zero seconds. The New York road graph uses OpenStreetMap data © OpenStreetMap contributors, ODbL, via BBBike. See https://www.openstreetmap.org/copyright.
 
@@ -248,13 +248,13 @@ The trip-workers profile binds SimulationRules from services/simulation-service/
 
 TripTiming draws once per assignment using the seed and assignment ID. Draws are repeatable for those inputs, independent of route estimates. Stationary legs receive no travel delay. TripWorker uses monotonic elapsed time for movement and measured trip duration. At 10×, five real seconds advance travel by 50 simulated seconds. A 30 simulated second wait is converted back to three real seconds, rounded up to nanoseconds. The next tick observes progress, so the total can exceed the sum of estimates and delays. Report timestamps, alerts and eligibility use real time. Slow network calls can still delay a tick.
 
-Driver count, freshness, alert thresholds and assignment radius remain with the existing services. Future roaming speed, GPS interruption settings and random discovery deadlines belong to their implementing parts. Idle drivers still send stationary heartbeats and assignment still starts immediately.
+Driver count, freshness, alert thresholds and assignment radius remain with the existing services. Part 3 adds an independent roaming speed. GPS interruptions and random discovery deadlines are planned. Assignment currently starts immediately.
 
 **Local evidence for 6.1.** Java 21 offline packaging of Simulation and its dependencies passed with 24 Simulation tests, zero skipped. In the isolated Stage 5 regression, order 853f3662 reached pickup while Tracking was stopped. After restart the order reached DELIVERED and Fleet released the driver. A direct read of the disposable summary confirmed the override values of 36 s wait and zero extra delays on both legs. The 2,157.1 m route had a 267.8 s OSRM estimate and 362.74 simulated seconds including tick rounding. Replaying both arrivals with old and new IDs left two notices and one summary. The launcher exited successfully and removed its stack. Root clean verify and push remain with the user.
 
 ### Stage 6 Part 2 — Manhattan driver placement
 
-**Implemented, awaiting user testing.** Fleet owns placement because it owns driver identity and the latest location. The fleet-demo profile still creates SIM-NYC-001 through SIM-NYC-100 with the original deterministic UUIDs. Normal startup fills missing positions only. Existing positions, timestamps and reservations survive ordinary restarts. A new seed by itself will not change the current fleet.
+**Verified by the user (32173d3).** Fleet owns placement because it owns driver identity and the latest location. The fleet-demo profile still creates SIM-NYC-001 through SIM-NYC-100 with the original deterministic UUIDs. Normal startup fills missing positions only. Existing positions, timestamps and reservations survive ordinary restarts. A new seed by itself will not change the current fleet.
 
 1. FleetDemoSeeder reads a snapshot of the 100 known demo IDs through FleetCatalogRepository. ManhattanLayout samples a separate pseudorandom stream per numbered slot using `fleet.demo.seed` (default 0) plus its number. This setting is independent of Simulation's trip timing seed.
 2. The twelve interior sampling rectangles allocate 3 Inwood, 4 Washington Heights, 5 Harlem, 10 Upper West Side, 10 Upper East Side, 8 Hell's Kitchen, 18 Midtown, 8 Chelsea, 8 Greenwich Village, 8 East Village, 8 SoHo/Tribeca and 10 Financial District. These are approximations for demo coverage. They do not model exact borough polygons or real demand.
@@ -262,11 +262,30 @@ Driver count, freshness, alert thresholds and assignment radius remain with the 
 4. Planning finishes before writes. A routing failure or exhausting 80 attempts for one driver aborts placement. The same seed, retained positions, target set and OSRM graph reproduce the layout. Ordinary restarts with all positions present make no Fleet placement requests. Simulation continues to load and snap the catalog on its own startup.
 5. Standalone `--redistribute-idle` targets only existing simulated demo drivers with a position, available=true and no ACTIVE assignment. Fleet locks each candidate via AssignmentRepository, checks its timestamp and writes a newer point in one transaction. A conflict aborts the batch. This changes latest locations and freshness without deleting orders, history or assignments. Stop Fleet and Simulation before use so old in-memory positions cannot overwrite the new layout.
 
-Nearby drivers can still share streets and the sample order always uses the same two stops. Part 2 changes initial placement only. Idle roaming, GPS interruptions, H3 discovery, search delays and the candidate map remain future work.
+Nearby drivers can still share streets and the sample order always uses the same two stops. Part 2 changes initial placement only. Part 3 adds roaming. GPS interruptions, H3 discovery, search delays and the candidate map remain future work.
+
+### Stage 6 Part 3 — Continuous road roaming
+
+**Implemented, awaiting user testing.** With trip-workers enabled, available simulated drivers move even with no browser session or orders. The customer still sees only their own assigned trip. No new endpoint, schema, Kafka topic or frontend change was added.
+
+1. RoamingFleet loads the startup positions through FleetCatalog, snaps them to roads and creates one RoamingDriver per usable driver. Each driver uses the simulation seed and its UUID for an independent sequence. A separate task refreshes Fleet availability every tick. Unavailable or missing drivers stop roaming. A failed refresh pauses roaming until Fleet responds again. The roster of IDs is established at startup.
+2. Route requests start at staggered offsets within the first 15 seconds, rounded to ticks. RoamingRoute samples a nearby destination inside an approximate Manhattan outline. OsrmClient requests a single driving leg. Accepted geometry stays inside the demo outline at its vertices. The snapped endpoint must be roughly 500–2,000 m away in straight-line distance, the road journey at most 4.5 km, and the start within 10 m of the latest position. This is a simulation boundary, not an authoritative geographic polygon. A driver outside it can remain stationary.
+3. Four background workers request routes. The movement loop never waits for an unfinished route. When a route becomes ready the driver caches its RoadPath and advances along its geometry using elapsed monotonic time. Each arrival queues a new destination. Failed or unsuitable routes cause a retry after ten seconds, rounded to ticks. Available drivers awaiting roads send periodic heartbeats. No straight-line fallback crosses buildings or water.
+4. The trip-workers setting `simulation.roaming-speed=1` means real-time OSRM movement. Valid values are finite, above zero and at most 100. Delivery speed stays independently configurable at 10× by default. Moving drivers publish DriverLocationReported every tick (default 5 s). Available stationary drivers use idle-heartbeat-seconds (default 30 s). DriverReports shares the event contract with deliveries. The separate bounded roaming publisher can drop samples under prolonged backpressure. Tracking retains accepted history and Fleet keeps the newest location.
+5. On a valid active DriverAssigned, TripWorker claims the driver under the movement lock, discards pending and cached roaming routes and routes from the last simulated point. Fleet's assignment start remains the location it used when reserving the driver. Those two positions can differ by reporting lag. While claimed, even a stale available snapshot cannot resume roaming. Delivery or release returns the last trip point to roaming. A fresh Fleet availability observation is required before movement resumes. TripMap retains the customer's completed position separately.
+6. Part 4 adds activity choices such as waiting and breaks. Deliberate GPS outages, nearby candidate display and restart recovery remain later work. Simulation still keeps route progress in memory. Let active deliveries finish before restarting it.
+
+**Isolated verification.** With the packaged jars, Auth keys, Docker Desktop and local New York OSRM running, execute from the Fleet root in PowerShell with JDK 21.
+
+```powershell
+.\infra\stage4-e2e\verify.ps1 -CheckRoaming -JavaExe "$HOME\.jdks\openjdk-21.0.2\bin\java.exe"
+```
+
+The switch includes the Stage 5 delivery and recovery scenario. Expect at least 80 of 100 drivers to report three or more distinct positions before any booking, successful delivery after Tracking recovery, two notices and one summary after replay, then at least three distinct positions from the released driver after delivery while the completed map stays fixed. These are acceptance criteria, not measured results.
 
 ### Stage 6 — Realistic fleet simulation and live driver discovery
 
-The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). Part 2 is implemented and awaits user testing, root Maven and CI. Ask before any frontend edits, including Parts 5 and 8.
+The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). Part 3 is implemented and awaits user testing, Maven and CI. Ask before any frontend edits, including Parts 5 and 8.
 
 | Part | Deliverable and acceptance check |
 |---|---|

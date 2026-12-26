@@ -44,14 +44,8 @@ class OsrmClient {
         var from = waypoint(reply.waypoints.getFirst());
         var via = waypoint(reply.waypoints.get(1));
         var to = waypoint(reply.waypoints.getLast());
-        require(reply.routes != null && !reply.routes.isEmpty());
+        var points = geometry(reply, 2, from, to);
         var route = reply.routes.getFirst();
-        require(route != null && route.legs != null && route.legs.size() == 2);
-        var shape = route.geometry;
-        require(shape != null && "LineString".equals(shape.type) && shape.coordinates != null);
-        var points = shape.coordinates.stream().map(OsrmClient::point).toList();
-        require(!points.isEmpty() && points.getFirst().equals(from.location)
-                && points.getLast().equals(to.location));
         // OSRM may repeat a waypoint when a driver is already at the stop.
         if (from.location.equals(via.location) && stationary(route.legs.getFirst())) {
             return new Plan(from, via, to, new Leg(0, 0, List.of(via.location)),
@@ -66,6 +60,27 @@ class OsrmClient {
         require(split > 0 && split < points.size() - 1 && split == points.lastIndexOf(via.location));
         return new Plan(from, via, to, leg(route.legs.getFirst(), points.subList(0, split + 1)),
                 leg(route.legs.getLast(), points.subList(split, points.size())));
+    }
+
+    Leg roamingLeg(Point start, Point destination) {
+        var reply = fetch("/route/v1/driving/" + start.osrm() + ";" + destination.osrm()
+                + "?overview=full&geometries=geojson", 2);
+        var from = waypoint(reply.waypoints.getFirst());
+        var to = waypoint(reply.waypoints.getLast());
+        var points = geometry(reply, 1, from, to);
+        return leg(reply.routes.getFirst().legs.getFirst(), points);
+    }
+
+    private static List<Point> geometry(Reply reply, int count, Snap from, Snap to) {
+        require(reply.routes != null && !reply.routes.isEmpty());
+        var route = reply.routes.getFirst();
+        require(route != null && route.legs != null && route.legs.size() == count);
+        var shape = route.geometry;
+        require(shape != null && "LineString".equals(shape.type) && shape.coordinates != null);
+        var points = shape.coordinates.stream().map(OsrmClient::point).toList();
+        require(!points.isEmpty() && points.getFirst().equals(from.location)
+                && points.getLast().equals(to.location));
+        return points;
     }
 
     private static boolean stationary(Metrics metrics) {

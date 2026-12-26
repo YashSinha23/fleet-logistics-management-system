@@ -46,6 +46,19 @@ class OsrmClientTest {
     }
 
     @Test
+    void readsSingleRoamingLegInLongitudeFirstOrder() {
+        respond("/route/v1/driving/-74.0,40.0;-73.0,41.0", 200, """
+                {"code":"Ok","waypoints":[{"location":[-74,40],"distance":1},
+                {"location":[-73,41],"distance":2}],"routes":[{"legs":[{"distance":10,"duration":4}],
+                "geometry":{"type":"LineString","coordinates":[[-74,40],[-73,41]]}}]}
+                """);
+        var road = client.roamingLeg(start, pickup);
+        assertEquals(4, road.durationSeconds());
+        assertEquals(start, road.geometry().getFirst());
+        assertEquals(pickup, road.geometry().getLast());
+    }
+
+    @Test
     void splitsAtPickup() {
         respond("/route/v1/driving/-74.0,40.0;-73.0,41.0;-72.0,42.0", 200, OK);
         var plan = client.route(start, pickup, end);

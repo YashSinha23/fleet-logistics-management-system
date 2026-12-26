@@ -32,6 +32,11 @@ class FleetCatalog {
 
     @PostConstruct
     void load() {
+        drivers = currentDrivers();
+        LoggerFactory.getLogger(FleetCatalog.class).info("Loaded {} simulated drivers from Fleet", drivers.size());
+    }
+
+    Map<UUID, Driver> currentDrivers() {
         Row[] rows = fleet.get().uri("/internal/v1/simulated-drivers").retrieve().body(Row[].class);
         if (rows == null || rows.length == 0) {
             throw new IllegalStateException("Empty simulated catalog. Start Fleet with fleet-demo.");
@@ -44,8 +49,7 @@ class FleetCatalog {
                 throw new IllegalStateException("Duplicate simulated driver");
             }
         }
-        drivers = Map.copyOf(loaded);
-        LoggerFactory.getLogger(FleetCatalog.class).info("Loaded {} simulated drivers from Fleet", drivers.size());
+        return Map.copyOf(loaded);
     }
 
     Map<UUID, UUID> activeAssignments() {
