@@ -1,6 +1,7 @@
 package com.logisticfleet.simulationservice;
 
 import org.apache.kafka.common.TopicPartition;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -11,6 +12,7 @@ import org.springframework.util.backoff.FixedBackOff;
 import tools.jackson.core.JacksonException;
 
 @Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(SimulationRules.class)
 @Profile("trip-workers")
 class TripKafkaConfiguration {
     @Bean

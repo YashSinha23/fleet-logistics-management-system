@@ -8,7 +8,14 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TripTimingTest {
+    private final SimulationRules rules = new SimulationRules(5, 30, 10, 0, 30, 90, 60, 90);
     private final UUID assignment = new UUID(1, 2);
+
+    @Test
+    void fixedWaitAndDisabledDelaysAreSupported() {
+        var fixed = new SimulationRules(5, 30, 10, 42, 12, 12, 0, 0);
+        assertEquals(new TripTiming(12, 0, 0), TripTiming.forAssignment(assignment, route(20), fixed));
+    }
 
     private OsrmClient.Plan route(double seconds) {
         var start = new Point(40., -74.);
@@ -21,10 +28,10 @@ class TripTimingTest {
 
     @Test
     void sameAssignmentHasRepeatableDelaysIndependentOfEstimate() {
-        var timing = TripTiming.forAssignment(assignment, route(20));
-        assertEquals(timing, TripTiming.forAssignment(assignment, route(200)));
+        var timing = TripTiming.forAssignment(assignment, route(20), rules);
+        assertEquals(timing, TripTiming.forAssignment(assignment, route(200), rules));
         assertTrue(timing.waitSeconds() >= 30 && timing.waitSeconds() <= 90);
-        assertEquals(0, TripTiming.forAssignment(assignment, route(0)).pickupDelaySeconds());
+        assertEquals(0, TripTiming.forAssignment(assignment, route(0), rules).pickupDelaySeconds());
     }
 
     @Test

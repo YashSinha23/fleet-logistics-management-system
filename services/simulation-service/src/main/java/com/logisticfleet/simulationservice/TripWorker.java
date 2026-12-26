@@ -24,7 +24,7 @@ import static com.logisticfleet.events.FleetEvents.*;
 @Profile("trip-workers")
 class TripWorker {
     private static final Logger log = LoggerFactory.getLogger(TripWorker.class);
-    private static final double SPEED = 10;
+    private final SimulationRules rules;
     private final TripMap map;
     private final FleetCatalog catalog;
     private final OsrmClient roads;
@@ -35,7 +35,9 @@ class TripWorker {
     private final Set<UUID> finished = new HashSet<>();
     private long nextHeartbeat;
 
-    TripWorker(TripMap map, FleetCatalog catalog, OsrmClient roads, JsonMapper json, KafkaTemplate<String, String> kafka) {
+    TripWorker(TripMap map, FleetCatalog catalog, OsrmClient roads, JsonMapper json,
+               KafkaTemplate<String, String> kafka, SimulationRules rules) {
+        this.rules = rules;
         this.map = map;
         this.catalog = catalog;
         this.roads = roads;
@@ -71,7 +73,7 @@ class TripWorker {
         if (!positions.containsKey(e.driverId())) throw new IllegalArgumentException("Unknown simulated driver");
         var route = roads.route(point(e.driverStart()), point(e.pickup()), point(e.delivery()));
         if (existing != null) map.remove(existing.event.orderId(), false);
-        trips.put(e.driverId(), new Trip(e, route));
+        trips.put(e.driverId(), new Trip(e, route, rules));
         map.observe(e.orderId(), route, route.driverStart().location(), 0, Instant.now());
         log.info("Started simulated assignment {} for order {}", e.assignmentId(), e.orderId());
     }
@@ -80,7 +82,7 @@ class TripWorker {
         return new Point(c.latitude().doubleValue(), c.longitude().doubleValue());
     }
 
-    @Scheduled(fixedRate = 5000)
+    @Scheduled(fixedRateString = "${simulation.tick-seconds}", timeUnit = TimeUnit.SECONDS)
     public synchronized void tick() {
         var active = catalog.activeAssignments();
         long now = System.nanoTime();
@@ -107,13 +109,13 @@ class TripWorker {
             var sends = positions.entrySet().stream().filter(row -> !active.containsKey(row.getKey()))
                     .map(row -> report(row.getKey(), row.getValue())).toArray(java.util.concurrent.CompletableFuture[]::new);
             java.util.concurrent.CompletableFuture.allOf(sends).orTimeout(10, TimeUnit.SECONDS).join();
-            nextHeartbeat = now + TimeUnit.SECONDS.toNanos(30);
+            nextHeartbeat = now + TimeUnit.SECONDS.toNanos(rules.idleHeartbeatSeconds());
         }
     }
 
     private boolean advance(Trip trip, long now) {
         var e = trip.event;
-        double elapsed = (now - trip.started) / 1e9 * SPEED;
+        double elapsed = rules.deliverySeconds(now - trip.started);
         RoadPath road = trip.pickedUp ? trip.delivery : trip.pickup;
         Point position = road.at(elapsed);
         positions.put(e.driverId(), position);
@@ -126,7 +128,7 @@ class TripWorker {
         Object arrival = trip.pickedUp
                 ? new DeliveryReached(trip.deliveryId, DELIVERY_REACHED, V1, reached, e.orderId(),
                         e.assignmentId(), e.driverId(), reached, lat, lon,
-                        trip.timing.measurements(trip.tripId, trip.plan, (now - trip.departure) / 1e9 * SPEED))
+                        trip.timing.measurements(trip.tripId, trip.plan, rules.deliverySeconds(now - trip.departure)))
                 : new PickupReached(trip.pickupId, PICKUP_REACHED, V1, reached, e.orderId(),
                         e.assignmentId(), e.driverId(), reached, lat, lon);
         kafka.send(SIMULATION_TOPIC, e.orderId().toString(), json.writeValueAsString(arrival))
@@ -134,7 +136,7 @@ class TripWorker {
         log.info("Reported {} for order {}", trip.pickedUp ? DELIVERY_REACHED : PICKUP_REACHED, e.orderId());
         if (trip.pickedUp) return true;
         trip.pickedUp = true;
-        trip.started = now + TimeUnit.MILLISECONDS.toNanos(Math.round(trip.timing.waitSeconds() * 1000 / SPEED));
+        trip.started = now + rules.realWaitNanos(trip.timing.waitSeconds());
         return false;
     }
 
@@ -156,10 +158,10 @@ class TripWorker {
         long started = departure;
         boolean pickedUp;
 
-        Trip(DriverAssigned event, OsrmClient.Plan route) {
+        Trip(DriverAssigned event, OsrmClient.Plan route, SimulationRules rules) {
             this.event = event;
             plan = route;
-            timing = TripTiming.forAssignment(event.assignmentId(), route);
+            timing = TripTiming.forAssignment(event.assignmentId(), route, rules);
             pickup = new RoadPath(route.toPickup(), timing.pickupDelaySeconds());
             delivery = new RoadPath(route.toDelivery(), timing.deliveryDelaySeconds());
         }

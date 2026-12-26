@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the working implementation through Stage 5 Part 8. This guide is self-contained. The separate Logistics_Fleet_Management_System_Handoff.md tracks the roadmap, run configurations and verification steps.
+This guide covers the working implementation through Stage 6 Part 1. This guide is self-contained. The separate Logistics_Fleet_Management_System_Handoff.md tracks the roadmap, run configurations and verification steps.
 
 ## The short explanation
 
@@ -65,7 +65,7 @@ Order consumes DriverAssigned and binds the new assignment ID and driver ID whil
 
 OsrmClient calls local OSRM using longitude first. It checks snap distance (100 m by default), validates GeoJSON geometry and splits the road route into driver-to-pickup and pickup-to-delivery legs. A stationary leg can take zero seconds. The New York road graph uses OpenStreetMap data © OpenStreetMap contributors, ODbL, via BBBike. See https://www.openstreetmap.org/copyright.
 
-RoadPath precomputes cumulative segment lengths. On each five-second tick, TripWorker multiplies elapsed monotonic time by 10, finds the target distance along the current leg and interpolates between its surrounding road points. This prevents dense groups of geometry points from slowing the driver. The driver waits at pickup before starting the second leg. Simulation drops released claims on its next active-assignment check.
+RoadPath precomputes cumulative segment lengths. On each tick (default five seconds), TripWorker multiplies elapsed monotonic time by the configured delivery speed (default 10), finds the target distance along the current leg and interpolates between its surrounding road points. This prevents dense groups of geometry points from slowing the driver. The driver waits at pickup before starting the second leg. Simulation drops released claims on its next active-assignment check.
 
 ### 4. Who decides the parcel has arrived?
 
@@ -228,6 +228,48 @@ Run `./infra/stage4-e2e/verify.ps1 -Stage5` from PowerShell after packaging with
 4. The script checks the authenticated map and inbox APIs, then joins the summary to features and outcomes by trip_id. The browser inspection is a separate manual check. Simulated duration includes generated delays and differs from wall-clock test time. The durable summary remains independent of the short-lived map snapshot.
 
 **Part 8 local evidence.** Order 76b54a09 reached pickup while Tracking was stopped and Order remained ASSIGNED. After restart the order reached DELIVERED, the assignment was COMPLETED and its driver was available. Four replayed reports left two milestones, two order-keyed outbox entries, two customer notices and one SIMULATED summary. The joined feature and outcome views showed 2,157.1 m, 267.8 estimated seconds and 484.39 simulated seconds. In a separate Chrome check during the run, the existing map showed Delivered, 2.16 km, both route legs and three markers. At arrival the truck covers the destination pin. No frontend files changed.
+
+## Realistic fleet simulation and live discovery
+
+### Stage 6 Part 1 — Two clocks and service ownership
+
+Simulation owns motion. Fleet owns availability, the latest accepted location and assignment deadlines. Tracking owns accepted GPS history and milestones. Order owns customer status. No new topic, migration, endpoint or frontend change is required for Part 1.
+
+The trip-workers profile binds SimulationRules from services/simulation-service/src/main/resources/application-trip-workers.properties through TripKafkaConfiguration. Restart Simulation to apply overrides. Each property below has the prefix `simulation.`.
+
+| Key | Default | Meaning |
+|---|---:|---|
+| tick-seconds | 5 | Real seconds between scheduled movement updates, 1–29 to stay below the 30 s alert threshold |
+| idle-heartbeat-seconds | 30 | Real seconds between idle reports, checked on ticks. The nominal rounded interval must stay below Fleet's 90 s cutoff. |
+| delivery-speed | 10 | Simulated seconds per real second, finite 1–100. This guardrail limits extreme multipliers. |
+| seed | 0 | Mixed with the assignment UUID. Zero preserves the previous random sequence. |
+| min-wait-seconds / max-wait-seconds | 30 / 90 | Inclusive simulated pickup wait range. Equal bounds fix the wait. |
+| max-pickup-delay-seconds / max-delivery-delay-seconds | 60 / 90 | Inclusive extra simulated travel delay limits. Zero disables the corresponding delay. |
+
+TripTiming draws once per assignment using the seed and assignment ID. Draws are repeatable for those inputs, independent of route estimates. Stationary legs receive no travel delay. TripWorker uses monotonic elapsed time for movement and measured trip duration. At 10×, five real seconds advance travel by 50 simulated seconds. A 30 simulated second wait is converted back to three real seconds, rounded up to nanoseconds. The next tick observes progress, so the total can exceed the sum of estimates and delays. Report timestamps, alerts and eligibility use real time. Slow network calls can still delay a tick.
+
+Driver count, freshness, alert thresholds and assignment radius remain with the existing services. Future roaming speed, GPS interruption settings and random discovery deadlines belong to their implementing parts. Idle drivers still send stationary heartbeats and assignment still starts immediately.
+
+**Local evidence for 6.1.** Java 21 offline packaging of Simulation and its dependencies passed with 24 Simulation tests, zero skipped. In the isolated Stage 5 regression, order 853f3662 reached pickup while Tracking was stopped. After restart the order reached DELIVERED and Fleet released the driver. A direct read of the disposable summary confirmed the override values of 36 s wait and zero extra delays on both legs. The 2,157.1 m route had a 267.8 s OSRM estimate and 362.74 simulated seconds including tick rounding. Replaying both arrivals with old and new IDs left two notices and one summary. The launcher exited successfully and removed its stack. Root clean verify and push remain with the user.
+
+### Stage 6 — Realistic fleet simulation and live driver discovery
+
+The customer approved this sequence. Only Part 1 is implemented. Ask before any frontend edits, including Parts 5 and 8.
+
+| Part | Deliverable and acceptance check |
+|---|---|
+| 1 | Simulation architecture, rules and validated timing configuration. Preserve Stage 5 defaults and separate real time from simulated travel. |
+| 2 | Seed 100 drivers across Manhattan zones with reproducible randomness, OSRM checks and initial separation. Provide deliberate redistribution for existing idle demo drivers. Preserve active assignments and order history across restarts. |
+| 3 | Continuously roam along cached road geometry. Choose reachable destinations roughly 0.5–2 km away, stagger routing, keep slow calls off the movement loop and interrupt roaming at the current position on assignment. |
+| 4 | Independent roaming, waiting, repositioning and break decisions. Start with 55/25/15/5 percent at destination. Breaks and active trips exclude drivers from new jobs. Use a separate roaming speed. |
+| 5 | Interrupt GPS independently of motion. Target about 5% interrupted for 2–5 real minutes. Retain last reported map position during loss, preserve 30 s active-trip alerts, 90 s Fleet cutoff and automatic recovery. |
+| 6 | Fleet owns H3 indexing and authenticated candidate discovery. Start with resolution 8, compare 7 and 9 against the current full scan including boundaries. Keep exact 5 km, freshness, availability and distance ranking. Return anonymous markers only for the owner's pending order. |
+| 7 | Persist one random 5–15 real-second deadline per order. Keep PENDING, allow cancellation, recheck the shared candidate query at expiry and atomically reserve the closest eligible driver. Retry if none qualify. No consumer sleeps or early reservation. |
+| 8 | After explicit frontend approval, refresh nearby moving candidates every 2–3 s during search. On assignment show only the selected vehicle and route. Respect GPS loss. |
+| 9 | Persist driver activity, journey progress, waits and GPS state. Reconcile with Fleet and Tracking on restart without duplicate milestones. |
+| 10 | Create ten orders in two seconds. With enough candidates, verify ten independent windows, distinct simultaneous claims, 20 notices and ten summaries. Exercise stale GPS and restarts. Measure resource use, routing load, Kafka lag and search latency. |
+
+The remaining sequence is 7 Redis and resilience → 8 first backend checkpoint → 9 dispatch enhancements → 10 ML ETA and delays → 11 AI operations assistant → 12 Kubernetes and scaling → 13 CI/CD and observability → 14 React showcase → 15 final evidence. The handoff contains the full verification procedure.
 
 ## How to continue this guide
 
