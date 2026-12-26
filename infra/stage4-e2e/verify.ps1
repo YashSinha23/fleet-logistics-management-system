@@ -14,7 +14,7 @@ $ordersTopic = 'orders.events.v1'
 $fleetTopic = 'fleet.events.v1'
 $fleetDlt = "$ordersTopic.fleet-assignment.dlt"
 $orderDlt = "$fleetTopic.order-assignment.dlt"
-$fleetProfiles = 'fleet-demo,fleet-order-consumer,fleet-pending-order-retry'
+$fleetProfiles = 'fleet-order-consumer,fleet-pending-order-retry'
 $pickup = @{ address = 'Grand Central Terminal'; latitude = 40.7527; longitude = -73.9842 }
 $delivery = @{ address = 'Empire State Building'; latitude = 40.7484; longitude = -73.9857 }
 if (-not $JavaExe) {
@@ -243,7 +243,7 @@ if ($Stage5) {
         TRACKING_SERVICE_URL = 'http://127.0.0.1:18084'
         SIMULATION_SERVICE_URL = 'http://127.0.0.1:18085'
     }
-    $fleetProfiles += ',fleet-outbox-publisher,trip-workers'
+    $fleetProfiles += ',fleet-demo,fleet-outbox-publisher,trip-workers'
 }
 $orderProfiles = 'order-outbox-publisher,order-assignment-consumer,kafka-topics'
 if ($Stage5) { $orderProfiles += ',trip-workers' }
@@ -264,6 +264,22 @@ try {
         (Test-Http "$gateway/.well-known/jwks.json") -and (Test-Http 'http://127.0.0.1:18082/actuator/health')
     } 120 | Out-Null
     Wait-For 'the Order API to start' { Test-Http 'http://127.0.0.1:18080/api/v1/orders/health' } 90 | Out-Null
+    if (-not $Stage5) {
+        # Assignment-only scenarios have no routing dependency. Enable-Driver refreshes each claim.
+        Read-Database $fleetDb @"
+WITH fixture AS (
+    SELECT gen_random_uuid() id, lpad(n::text, 3, '0') suffix FROM generate_series(1,100) n
+), drivers_added AS (
+    INSERT INTO drivers (id, display_name, simulated)
+    SELECT id, 'Test Driver ' || suffix, true FROM fixture RETURNING id
+), vehicles_added AS (
+    INSERT INTO vehicles (id, driver_id, registration_code, vehicle_type)
+    SELECT gen_random_uuid(), id, 'SIM-NYC-' || suffix, 'CAR' FROM fixture JOIN drivers_added USING (id)
+)
+INSERT INTO driver_locations (driver_id, latitude, longitude, recorded_at)
+SELECT id, 40.7527, -73.9842, clock_timestamp() FROM drivers_added;
+"@ | Out-Null
+    }
     Wait-For 'Fleet demo locations' { (Read-Database $fleetDb 'SELECT count(*) FROM driver_locations;') -eq '100' } | Out-Null
 
     $token = $null

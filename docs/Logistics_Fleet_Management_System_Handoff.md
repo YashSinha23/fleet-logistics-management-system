@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-25 (Asia/Calcutta)
-**Status:** Stage 5 Part 8 passed locally. Its root Maven and CI confirmation is unrecorded. Stage 6 Part 1 passed local checks and awaits user verification.
+**Status:** Stage 5 Part 8 passed locally. Its root Maven and CI confirmation is unrecorded. The user confirmed Stage 6 Part 1 Maven and GitHub CI passed (1cebebf). Part 2 is implemented and awaits user testing, root Maven and CI.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -201,7 +201,7 @@ The roadmap separates verified work from planned milestones. The new Stage 6 mov
 
 ### Stage 6 — Realistic fleet simulation and live driver discovery
 
-The customer approved this sequence. Only Part 1 is implemented. Ask before any frontend edits, including Parts 5 and 8.
+The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). Part 2 is implemented and awaits user testing, root Maven and CI. Ask before any frontend edits, including Parts 5 and 8.
 
 | Part | Deliverable and acceptance check |
 |---|---|
@@ -233,7 +233,62 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Next — Stage 6 Part 2, Manhattan driver distribution.** The user approved the revised plan. Record root Maven and Backend CI results when confirmed. Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+**Next — verify Stage 6 Part 2, then implement Part 3 continuous road roaming.** The user is running the tests, Maven and push. Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+
+### Stage 6 Part 2 — Manhattan driver placement
+
+**Implemented, awaiting user testing.** Fleet owns placement because it owns driver identity and the latest location. The fleet-demo profile still creates SIM-NYC-001 through SIM-NYC-100 with the original deterministic UUIDs. Normal startup fills missing positions only. Existing positions, timestamps and reservations survive ordinary restarts. A new seed by itself will not change the current fleet.
+
+1. FleetDemoSeeder reads a snapshot of the 100 known demo IDs through FleetCatalogRepository. ManhattanLayout samples a separate pseudorandom stream per numbered slot using `fleet.demo.seed` (default 0) plus its number. This setting is independent of Simulation's trip timing seed.
+2. The twelve interior sampling rectangles allocate 3 Inwood, 4 Washington Heights, 5 Harlem, 10 Upper West Side, 10 Upper East Side, 8 Hell's Kitchen, 18 Midtown, 8 Chelsea, 8 Greenwich Village, 8 East Village, 8 SoHo/Tribeca and 10 Financial District. These are approximations for demo coverage. They do not model exact borough polygons or real demand.
+3. DemoRoads asks local OSRM at `osrm.base-url` (default http://127.0.0.1:5000) for a driving route from each candidate to the sample Midtown pickup. The first returned waypoint is the road start. Both snaps must be within 100 m. A missing route or segment, a start outside its window or a start within 150 m of a retained or newly planned demo point causes a redraw. The spacing check reuses DriverRankingService's Haversine calculation. It applies at placement only. Retained positions can already overlap.
+4. Planning finishes before writes. A routing failure or exhausting 80 attempts for one driver aborts placement. The same seed, retained positions, target set and OSRM graph reproduce the layout. Ordinary restarts with all positions present make no Fleet placement requests. Simulation continues to load and snap the catalog on its own startup.
+5. Standalone `--redistribute-idle` targets only existing simulated demo drivers with a position, available=true and no ACTIVE assignment. Fleet locks each candidate via AssignmentRepository, checks its timestamp and writes a newer point in one transaction. A conflict aborts the batch. This changes latest locations and freshness without deleting orders, history or assignments. Stop Fleet and Simulation before use so old in-memory positions cannot overwrite the new layout.
+
+Nearby drivers can still share streets and the sample order always uses the same two stops. Part 2 changes initial placement only. Idle roaming, GPS interruptions, H3 discovery, search delays and the candidate map remain future work.
+
+### Stage 6 Part 2 — Complete testing guide
+
+**First use an isolated fleet.** These commands assume PowerShell in IntelliJ at the Fleet root, JDK 21, Docker Desktop, a prepared New York OSRM graph, local .env and Auth keys. No browser or permanent database changes are required for this first check.
+
+1. Start infrastructure with `docker compose --profile kafka --profile routing up -d --wait postgres kafka osrm`. Confirm the Part 1 OSRM smoke request below returns Ok. Reload Maven and run the root `mvn clean verify`. The new focused classes are ManhattanLayoutTests and FleetDemoSeederTests in Fleet's catalog package. They exercise deterministic spacing, retry limits, normal restarts, maintenance mode and a conflicting claim with stubbed road or database behaviour. Live OSRM is exercised separately.
+2. Run both commands below in sequence with ports 15433, 19093, 18080–18082, 18084–18085 and 18090 free. Adjust the Java path if needed. The Stage 4 assignment-only script uses disposable SQL fixtures so it can still run without OSRM. The Stage 5 variant starts the real demo seeder against fresh isolated PostgreSQL and uses the existing OSRM graph.
+
+```powershell
+$java = "$HOME\.jdks\openjdk-21.0.2\bin\java.exe"
+.\infra\stage4-e2e\verify.ps1 -JavaExe $java
+.\infra\stage4-e2e\verify.ps1 -Stage5 -JavaExe $java
+```
+
+Expect the Stage 4 Kafka pass line, then Stage 5 trip checks passed. Look under target/stage5-e2e/<run-id>/fleet-assignment-service.log for 100 planned starts. The runner waits for 100 reporting drivers, exercises Tracking recovery, delivery and duplicate handling, then removes its own containers and volumes. Inspect logs before another Maven clean.
+
+**Optional existing local fleet rollout.** Do this only when ready to update local demo positions. Wait for active trips to finish before stopping Simulation, which still keeps trip progress in memory. Stop the Fleet and Simulation IntelliJ runs. Leave Docker up. The following read-only snapshot shows how many claims are active and records positions before and after. In PowerShell keep the same terminal open.
+
+```powershell
+$sql = @"
+SELECT v.registration_code, d.available, l.latitude, l.longitude, l.recorded_at,
+       EXISTS (SELECT 1 FROM assignments a WHERE a.driver_id=d.id AND a.status='ACTIVE') active
+FROM drivers d JOIN vehicles v ON v.driver_id=d.id JOIN driver_locations l ON l.driver_id=d.id
+WHERE d.simulated AND v.registration_code LIKE 'SIM-NYC-%' ORDER BY 1
+"@
+$before = docker exec fleet-postgres psql -U fleet_admin -d fleet_assignment_db -At -c $sql
+$before
+```
+
+If this is a brand-new local database, start Map - FleetAssignment normally with OSRM running and wait for the log announcing 100 starts. Skip the maintenance command. For an existing fleet use the freshly packaged jar once from the repository root. This standalone command has no web port or worker profiles. Do not save the maintenance flag on the regular run configuration.
+
+```powershell
+$java = "$HOME\.jdks\openjdk-21.0.2\bin\java.exe"
+& $java '-Duser.timezone=UTC' '-Dspring.config.import=file:./.env[.properties]' -jar .\services\fleet-assignment-service\target\fleet-assignment-service-0.0.1-SNAPSHOT.jar --spring.profiles.active=fleet-demo --spring.main.web-application-type=none --fleet.demo.seed=42 --redistribute-idle
+$after = docker exec fleet-postgres psql -U fleet_admin -d fleet_assignment_db -At -c $sql
+Compare-Object $before $after
+```
+
+Expect redistribute=true and the eligible count. Only available unassigned demo positions and timestamps should change. No active or unavailable driver should appear in the diff. If the log says 0, check the saved snapshot for missing or busy drivers. A bad graph, unreachable OSRM or an intervening claim must leave the layout unchanged. For a failure check on a disposable fleet repeat the command with `--osrm.base-url=http://127.0.0.1:1` and at least one idle driver. Expect startup failure and unchanged positions. A second successful run with the same inputs reproduces coordinates but refreshes timestamps. Changing the seed creates another layout. There is no automatic undo of old coordinates.
+
+**Check persistence and access.** Start Auth, then Map - FleetAssignment in IntelliJ. Before starting Simulation or submitting orders, look for 0 starts planned on a complete catalog. In Postman GET `http://127.0.0.1:8082/internal/v1/simulated-drivers` with No Auth and no header should return 401. Add X-Simulation-Key from local SIMULATION_CATALOG_KEY, expect 200. On a fresh standard fleet expect 100 distinct IDs and positions, some north of 40.86 and some south of 40.715. Use the snapshot again to inspect unchanged idle coordinates. Pending orders may reserve drivers when workers resume.
+
+**Return to the normal map.** Start Map - Order, Map - Tracking, Map - Simulation and Gateway with the existing Part 6 profiles. Start Vite as before. Log in, create a sample order and confirm pickup and delivery. Proximity ranking still favours Midtown drivers. A single route cannot demonstrate the whole fleet distribution. No new customer endpoint or frontend control was added.
 
 ### Stage 6 Part 1 — Two clocks and service ownership
 
@@ -444,7 +499,7 @@ Tracking runs on 127.0.0.1:8084. Flyway V1 creates driver_location_reports, trip
 
 **Manual checks**
 
-1. Start Docker Desktop and run `docker compose up -d --wait postgres` at the root. Reload Maven in IntelliJ. Use JDK 21, working directory $PROJECT_DIR$, VM options `-Duser.timezone=UTC -Dspring.config.import=optional:file:./.env[.properties]` on each local run configuration. This imports local credentials without committing them.
+1. Start Docker Desktop and run `docker compose --profile routing up -d --wait postgres osrm` at the root. Reload Maven in IntelliJ. Use JDK 21, working directory $PROJECT_DIR$, VM options `-Duser.timezone=UTC -Dspring.config.import=optional:file:./.env[.properties]` on each local run configuration. This imports local credentials without committing them.
 2. Run FleetAssignmentServiceApplication with program argument `--spring.profiles.active=fleet-demo`. In Postman GET http://127.0.0.1:8082/internal/v1/simulated-drivers with No Auth, no body and no parameters. Expect 401 without the header. Add X-Simulation-Key from the local .env using Postman Vault. Expect 200 and 100 distinct driverIds on a standard seed, with latitude, longitude and available. Existing database records can affect the count.
 3. Run SimulationServiceApplication with `--spring.profiles.active=simulation-catalog`. Look for Loaded 100 simulated drivers from Fleet. This verifies the HTTP boundary without direct database access.
 4. Run TrackingServiceApplication without profiles. GET http://127.0.0.1:8084/actuator/health with No Auth, no body or custom headers. Expect UP including db. Check the four tables in tracking_db.public. Empty tables are expected. Kafka and OSRM are unnecessary for these checks.
@@ -531,4 +586,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Part 1 passed locally. Parts 2–10 and Stages 7–15 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Part 1 passed Maven and CI. Part 2 awaits user verification. Parts 3–10 and Stages 7–15 are pending.

@@ -93,7 +93,7 @@ public class DriverRankingService {
         }
     }
 
-    private static double distanceKm(
+    public static double distanceKm(
             double fromLatitude,
             double fromLongitude,
             double toLatitude,
