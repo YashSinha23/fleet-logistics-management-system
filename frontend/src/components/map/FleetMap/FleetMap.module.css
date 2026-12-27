@@ -7,28 +7,6 @@
   inset: 0;
   background: #e7eeea;
 }
-.pin {
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  color: white;
-
-  box-shadow: 0 2px 7px #21343152;
-  border: 2px solid white;
-  font: 700 14px system-ui;
-}
-.pickup {
-  background: var(--color-pickup);
-}
-.delivery {
-  background: var(--color-delivery);
-}
-.driver {
-  background: var(--color-driver);
-  box-shadow:
-    0 0 0 7px #2758972b,
-    0 2px 7px #21343144;
-}
 .key {
   display: flex;
   align-items: center;

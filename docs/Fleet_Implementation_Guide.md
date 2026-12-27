@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the working implementation through Stage 6 Part 8B. This guide is self-contained. The separate Logistics_Fleet_Management_System_Handoff.md tracks the roadmap, run configurations and verification steps.
+This guide covers the working implementation through Stage 6 Part 8C. This guide is self-contained. The separate Logistics_Fleet_Management_System_Handoff.md tracks the roadmap, run configurations and verification steps.
 
 ## The short explanation
 
@@ -433,7 +433,7 @@ The approved scope was a JavaScript/JSX refactor preserving the minimal design, 
 | utils/map | Original streets.js, route.js and route.test.js, moved together. |
 | services/apiClient.js | Existing shared fetch helper moved out of main.jsx so both pages can import it. Request paths, timeouts and errors are unchanged. |
 
-Each styled page and component imports its colocated Name.module.css. FleetMap passes generated module class names into Leaflet's divIcon. Global application CSS is limited to box sizing, body defaults and shared colors in styles/global.css and styles/variables.css. Leaflet retains its vendor stylesheet. Keep new page-specific selectors inside the matching module.
+Each styled page and component imports its colocated Name.module.css. The shared marker helper passes generated module class names into Leaflet's divIcon. Global application CSS is limited to box sizing, body defaults and shared colors in styles/global.css and styles/variables.css. Leaflet retains its vendor stylesheet. Keep new page-specific selectors inside the matching module.
 
 **Local evidence.** Both route tests and the production Vite build passed. A temporary Playwright harness compared the old and new production builds in headless Chrome at 1440×900 and 390×844. All 12 screenshot pairs matched pixel for pixel across login, login error, registration, empty dashboard, pending order and assigned trip. Sign-out and repeat login also worked. This comparison used deterministic API fixtures, blank tile responses and reduced motion. It did not exercise live services, street rendering or animation timing.
 
@@ -472,11 +472,34 @@ The user confirmed 8A Maven passed (137e449) with CI processing. This step keeps
 3. In browser Network tools filter for /api/v1/. If at least 21 orders exist, switch Older and Newer and check page=1 then page=0. Select another order during a slow response. Only the new selection should update the map. Confirm no further tracking requests for a cancelled order or after sign-out. Wait at least one polling interval.
 4. A temporary Chrome harness compared the original and updated production builds using fixed API responses, blank map tiles and reduced motion. Login, login error, registration, empty dashboard, pending and assigned states matched pixel for pixel at 1440×900 and 390×844. Pagination, switching away from a delayed response, terminal cancellation and logout also passed. Live backend and OSRM integration were outside this check.
 
-**Next.** Ask for approval before 8C (map layers). Candidate polling and moving markers remain in 8D, followed by transitions and errors in 8E and responsive regression testing in 8F.
+8C extracts the map layers. Candidate polling and moving markers require approval for 8D, followed by transitions and errors in 8E and responsive regression testing in 8F.
+
+### Stage 6 Part 8C — Reusable Leaflet map layers
+
+The user confirmed Part 8B Maven passed (f1888c9) with CI processing. 8C preserves the layout, marker artwork, route colors, legend, zoom behaviour and existing tracking API. The map still uses the order and trip supplied by CustomerDashboard. There are no new dependencies or backend changes.
+
+**From an order to the map**
+
+1. FleetMap creates the Leaflet map, local street layer, zoom control and resize observer. On login it shows Manhattan without a selected delivery. Selecting an order creates one removable group for its overlays.
+2. Under frontend/src/components/map/layers, locationLayer.js builds the A pickup and B delivery markers. markers.js creates the icons and tooltips using markers.module.css. The map canvas, legend and tile warning remain in FleetMap.module.css.
+3. When a trip arrives, routeLayer.js draws the two route legs with white outlines. The same coordinates feed utils/map/route.js for interpolation. FleetMap fits the stops and both legs into view. Repeated GPS updates leave the camera and lines alone.
+4. driverLayer.js owns the selected vehicle marker and its current progress. It follows the road geometry over 4.9 seconds between observations. Unchanged progress produces no new movement. Reduced motion and delivery use the reported position directly. Cleanup cancels unfinished animation. Switching orders removes the previous overlays and sign-out returns to the empty map.
+5. The pending screen still shows only the two stops. Candidate polling and moving nearby vehicles are planned for 8D and require separate approval.
+
+**Local test results.** All six existing Node tests and the production build passed. A temporary headless Chrome harness compared the 8B and 8C production builds at 1440×900 and 390×844. All 12 screenshot pairs matched exactly across login, login error, registration, empty dashboard, pending and assigned states. Pending had two markers. Assigned had three markers and four SVG paths (two legs with outlines). Pagination, late responses, cancellation and logout checks also passed.
+
+A separate motion-enabled Chrome run used a route turning east then south. The same driver element moved along both segments and reached the delivery pin. Selecting a cancelled order removed the driver and all four paths, leaving the two stops. Logout cleared the stops. The checks used fixed API responses and blank tile responses. Live services and OSRM street rendering were not tested.
+
+**Repeat checks**
+
+1. From IntelliJ's terminal run `cd frontend`, then `npm ci` if dependencies are missing, `npm test` and `npm run build`. Expect six passing tests and a successful bundle.
+2. For a live check start the usual Map services, Gateway and OSRM. Run `npm run dev` and open the URL Vite prints. Inspect both desktop and mobile layouts, including the empty login map and the legend.
+3. Sign in and create a sample order. Check the A and B pins while pending. When the route arrives, check the truck, pickup and delivery lines and their outlines. Zoom and wait for another GPS report. The marker should move along the road without resetting zoom.
+4. Switch to a different order during movement. Check that the old route and vehicle disappear. Reopen a delivered trip to check the final position. Sign out and verify the login map has no order overlays. Stop Vite with Ctrl+C.
 
 ### Stage 6 — Realistic fleet simulation and live driver discovery
 
-The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. The user confirmed Part 7 Maven passed (5e9d962) with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed local frontend checks. Ask before further frontend edits.
+The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. The user confirmed Part 7 Maven passed (5e9d962) with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed local frontend checks. Ask before further frontend edits.
 
 | Part | Deliverable and acceptance check |
 |---|---|
@@ -487,7 +510,7 @@ The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirm
 | 5 | Interrupt GPS independently of motion. Target about 5% interrupted for 2–5 real minutes. Retain last reported map position during loss, preserve 30 s active-trip alerts, 90 s Fleet cutoff and automatic recovery. |
 | 6 | Fleet owns H3 indexing and authenticated candidate discovery. Resolution 8 verified locally against 7, 9 and the full scan including boundaries. Keep exact 5 km, freshness, availability and distance ranking. Return anonymous markers only for the owner's pending order. |
 | 7 | Locally verified. Persist one random 5–15 real-second deadline per order. Keep PENDING, allow cancellation, recheck the shared candidate query at expiry and atomically reserve the closest eligible driver. Retry if none qualify. No consumer sleeps or early reservation. |
-| 8 | 8A page extraction and CSS Modules and 8B feature APIs and hooks verified locally. After further frontend approval, refresh nearby moving candidates every 2–3 s during search. On assignment show only the selected vehicle and route. Respect GPS loss. |
+| 8 | 8A pages and CSS Modules, 8B feature APIs and hooks, and 8C map layers verified locally. After further frontend approval, refresh nearby moving candidates every 2–3 s during search. On assignment show only the selected vehicle and route. Respect GPS loss. |
 | 9 | Persist driver activity, journey progress, waits and GPS state. Reconcile with Fleet and Tracking on restart without duplicate milestones. |
 | 10 | Create ten orders in two seconds. With enough candidates, verify ten independent windows, distinct simultaneous claims, 20 notices and ten summaries. Exercise stale GPS and restarts. Measure resource use, routing load, Kafka lag and search latency. |
 
