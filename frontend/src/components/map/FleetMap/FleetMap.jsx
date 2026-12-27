@@ -4,14 +4,18 @@ import 'leaflet/dist/leaflet.css'
 import { streets } from '../../../utils/map/streets'
 import { locationLayer } from '../layers/locationLayer'
 import { routeLayer } from '../layers/routeLayer'
+import { candidateLayer } from '../layers/candidateLayer'
+import { coords } from '../layers/markers'
 import { driverLayer } from '../layers/driverLayer'
 import styles from './FleetMap.module.css'
 
-export default function FleetMap({ order, trip }) {
+export default function FleetMap({ order, trip, candidates }) {
   const host = useRef(),
     mapRef = useRef(),
     vehicle = useRef(),
     fit = useRef()
+  const nearby = useRef(null)
+  const searchId = order?.status === 'PENDING' && !trip ? order.id : null
   const [tileError, setTileError] = useState(false)
   useEffect(() => {
     const map = L.map(host.current, {
@@ -58,13 +62,15 @@ export default function FleetMap({ order, trip }) {
       vehicle.current.driver.addTo(group)
     }
 
-    fit.current = () =>
+    fit.current = (points = []) => {
+      for (const point of points) bounds.extend(point)
       map.fitBounds(bounds, {
         paddingTopLeft: [38, 40],
         paddingBottomRight: [56, 86],
         maxZoom: 16,
         animate: false,
       })
+    }
     fit.current()
     return () => {
       vehicle.current = null
@@ -76,6 +82,33 @@ export default function FleetMap({ order, trip }) {
   useEffect(() => {
     if (trip) return vehicle.current?.update(trip, order.status)
   }, [order?.id, trip?.observedAt, order?.status])
+
+  useEffect(() => {
+    if (!searchId) return
+    const map = mapRef.current
+    const layer = candidateLayer(map)
+    let fitted = false
+    function keepView() {
+      fitted = true
+    }
+    map.on('dragstart zoomstart', keepView)
+    nearby.current = (points) => {
+      layer.update(points)
+      if (!fitted && points.length) {
+        fitted = true
+        fit.current?.(points.map(coords))
+      }
+    }
+    return () => {
+      map.off('dragstart zoomstart', keepView)
+      nearby.current = null
+      layer.remove()
+    }
+  }, [searchId])
+
+  useEffect(() => {
+    nearby.current?.(candidates ?? [])
+  }, [searchId, candidates])
 
   return (
     <section className={styles.map}>

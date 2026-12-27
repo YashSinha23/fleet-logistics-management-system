@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-26 (Asia/Calcutta)
-**Status:** Stage 5 Part 8 passed locally. Its root Maven and CI confirmation is unrecorded. The user confirmed Stage 6 Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. The user confirmed Part 7 Maven passed (5e9d962) with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed local frontend checks.
+**Status:** Stage 5 Part 8 passed locally. Its root Maven and CI confirmation is unrecorded. The user confirmed Stage 6 Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. The user confirmed Part 7 Maven passed (5e9d962) with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed local frontend checks.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -202,7 +202,7 @@ The roadmap separates verified work from planned milestones. The new Stage 6 mov
 
 ### Stage 6 — Realistic fleet simulation and live driver discovery
 
-The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. The user confirmed Part 7 Maven passed (5e9d962) with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed local frontend checks. Ask before further frontend edits.
+The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. The user confirmed Part 7 Maven passed (5e9d962) with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed local frontend checks. Ask before further frontend edits.
 
 | Part | Deliverable and acceptance check |
 |---|---|
@@ -213,7 +213,7 @@ The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirm
 | 5 | Interrupt GPS independently of motion. Target about 5% interrupted for 2–5 real minutes. Retain last reported map position during loss, preserve 30 s active-trip alerts, 90 s Fleet cutoff and automatic recovery. |
 | 6 | Fleet owns H3 indexing and authenticated candidate discovery. Resolution 8 verified locally against 7, 9 and the full scan including boundaries. Keep exact 5 km, freshness, availability and distance ranking. Return anonymous markers only for the owner's pending order. |
 | 7 | Locally verified. Persist one random 5–15 real-second deadline per order. Keep PENDING, allow cancellation, recheck the shared candidate query at expiry and atomically reserve the closest eligible driver. Retry if none qualify. No consumer sleeps or early reservation. |
-| 8 | 8A pages and CSS Modules, 8B feature APIs and hooks, and 8C map layers verified locally. After further frontend approval, refresh nearby moving candidates every 2–3 s during search. On assignment show only the selected vehicle and route. Respect GPS loss. |
+| 8 | 8A pages and CSS Modules, 8B feature APIs and hooks, and 8C map layers verified locally. 8D now refreshes nearby cars two seconds after each search response. On assignment show only the selected vehicle and route. Respect GPS loss. |
 | 9 | Persist driver activity, journey progress, waits and GPS state. Reconcile with Fleet and Tracking on restart without duplicate milestones. |
 | 10 | Create ten orders in two seconds. With enough candidates, verify ten independent windows, distinct simultaneous claims, 20 notices and ten summaries. Exercise stale GPS and restarts. Measure resource use, routing load, Kafka lag and search latency. |
 
@@ -236,7 +236,31 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Next — confirm outstanding CI results and ask for approval before Stage 6 Part 8D (nearby driver polling and markers).** Schedule the admin-only fleet map directly after Stage 6. Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+**Next — confirm outstanding CI results and ask for approval before Stage 6 Part 8E (search transitions, cancellation and errors).** Schedule the admin-only fleet map directly after Stage 6. Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+
+### Stage 6 Part 8D — Nearby moving drivers
+
+The user confirmed Part 8C Maven passed (4cca3ed) with CI processing. While “Finding a driver” is visible, small white cars with navy outlines show nearby eligible drivers. Pickup A and delivery B remain above them. The existing assigned truck, routes, sidebar, controls and legend are unchanged. No new dependency, backend endpoint or order action was introduced.
+
+**How it works**
+
+1. CustomerDashboard passes only the selected PENDING order ID without a trip to useDriverCandidates. The hook calls trackingApi.getDriverCandidates immediately through the authenticated API client, then schedules another GET /api/v1/orders/{orderId}/driver-candidates two seconds after each response. The existing tracking poll remains independent.
+2. Fleet decides eligibility and returns anonymous per-order marker IDs and approximate coordinates. FleetMap fits the first nonempty set together with the stops unless the customer already dragged or zoomed. Subsequent results leave the camera alone. Markers may overlap if coordinates round to the same point.
+3. components/map/layers/candidateLayer.js matches cars by markerId. It adds newcomers, removes absent cars and moves retained cars between reported positions. It uses a shared animation frame loop for 1.5 seconds per short move. Reduced motion or a jump over 250 m places a marker directly at the new point. Unchanged positions stay still. This is straight-line interpolation between rounded observations. Fleet provides no candidate road geometry. Only the assigned trip follows the supplied OSRM route.
+4. An empty list or failed request clears the nearby cars. Transient failures retry. HTTP 401, 403, 404 and 409 stop discovery for that selection. Fleet may close discovery before the next tracking response shows the claim. A short gap before the assigned truck appears is possible.
+5. Switching orders, leaving PENDING or signing out tears down the layer, pending request, timer and animation. A late response cannot populate a different order. The assigned driver and trip continue using Part 8C.
+
+**Local checks.** Seven Node tests and the Vite production build passed. Headless Chrome at 1440×900 and 390×844 exercised changing candidate sets, same-marker movement, reduced motion, removal on 503 and recovery, closure on 409, the assigned truck and delayed responses after switching orders. For screens without nearby cars, all 12 baseline screenshot pairs matched in a sequential software-rendered comparison after parallel captures showed inconsistent map rasterization. These browser checks used deterministic API fixtures and blank tiles. They did not exercise live Fleet, Kafka or OSRM.
+
+**Repeat checks**
+
+1. In the IntelliJ terminal run `cd frontend`, then `npm ci` if dependencies are missing, `npm test` and `npm run build`. Expect seven passing tests and a successful Vite build.
+2. Start the usual Map stack with OSRM, Auth, Order, Fleet, Tracking, Simulation and Gateway. Keep Fleet demo, assignment and GPS workers enabled. Run `npm run dev` and open the printed URL. Sign in as a customer.
+3. Open Network tools, filter for driver-candidates and create a sample order. During the 5–15 second Fleet window, expect GET responses for the selected order with markerId, latitude and longitude. A 200 with zero candidates is valid. Repeated positions can occur because GPS updates and rounding are independent of polling.
+4. Check small cars on desktop and mobile. Zoom or drag and wait for a new response. The view should stay put. Enable reduced motion to check immediate position changes. Once assigned, nearby cars disappear and only the selected truck and route remain when trip data arrives. An HTTP 409 during handoff is normal.
+5. Switch orders or sign out while pending. Verify the previous cars disappear and their requests stop. Stop Vite with Ctrl+C.
+
+**Next.** Ask before implementing 8E (search transitions, cancellation and error display). 8F remains the responsive regression pass.
 
 ### Stage 6 Part 8C — Reusable Leaflet map layers
 
@@ -248,7 +272,7 @@ The user confirmed Part 8B Maven passed (f1888c9) with CI processing. 8C preserv
 2. Under frontend/src/components/map/layers, locationLayer.js builds the A pickup and B delivery markers. markers.js creates the icons and tooltips using markers.module.css. The map canvas, legend and tile warning remain in FleetMap.module.css.
 3. When a trip arrives, routeLayer.js draws the two route legs with white outlines. The same coordinates feed utils/map/route.js for interpolation. FleetMap fits the stops and both legs into view. Repeated GPS updates leave the camera and lines alone.
 4. driverLayer.js owns the selected vehicle marker and its current progress. It follows the road geometry over 4.9 seconds between observations. Unchanged progress produces no new movement. Reduced motion and delivery use the reported position directly. Cleanup cancels unfinished animation. Switching orders removes the previous overlays and sign-out returns to the empty map.
-5. The pending screen still shows only the two stops. Candidate polling and moving nearby vehicles are planned for 8D and require separate approval.
+5. At 8C the pending screen showed only the two stops. Part 8D adds nearby cars.
 
 **Local test results.** All six existing Node tests and the production build passed. A temporary headless Chrome harness compared the 8B and 8C production builds at 1440×900 and 390×844. All 12 screenshot pairs matched exactly across login, login error, registration, empty dashboard, pending and assigned states. Pending had two markers. Assigned had three markers and four SVG paths (two legs with outlines). Pagination, late responses, cancellation and logout checks also passed.
 
@@ -287,7 +311,7 @@ The user confirmed 8A Maven passed (137e449) with CI processing. This step keeps
 3. In browser Network tools filter for /api/v1/. If at least 21 orders exist, switch Older and Newer and check page=1 then page=0. Select another order during a slow response. Only the new selection should update the map. Confirm no further tracking requests for a cancelled order or after sign-out. Wait at least one polling interval.
 4. A temporary Chrome harness compared the original and updated production builds using fixed API responses, blank map tiles and reduced motion. Login, login error, registration, empty dashboard, pending and assigned states matched pixel for pixel at 1440×900 and 390×844. Pagination, switching away from a delayed response, terminal cancellation and logout also passed. Live backend and OSRM integration were outside this check.
 
-8C extracts the map layers. Candidate polling and moving markers require approval for 8D, followed by transitions and errors in 8E and responsive regression testing in 8F.
+8C extracts the map layers. 8D adds candidate polling and moving markers, followed by transitions and errors in 8E and responsive regression testing in 8F.
 
 ### Stage 6 Part 8A — React pages and CSS Modules
 
@@ -314,7 +338,7 @@ Each styled page and component imports its colocated Name.module.css. The shared
 3. Toggle registration and back, check an incorrect password, then sign in. Verify order selection, pagination when available, sample creation, pending status, assigned driver, route colors and legend. Sign out and confirm the login form returns.
 4. Stop Vite with Ctrl+C. Root Maven and GitHub push remain with the user.
 
-8B extracts feature APIs and hooks. Candidate markers remain planned for 8D.
+8B extracts feature APIs and hooks. 8D adds candidate markers.
 
 ### Stage 6 Part 7 — Timed driver search
 
@@ -325,7 +349,7 @@ Suppose an order starts with a driver 200 m away. Fleet draws 9 seconds. That dr
 3. PendingOrderRetrySchedule runs under fleet-order-consumer or fleet-pending-order-retry. Enabling both still starts one schedule. It checks up to 20 due requests 250 ms after each batch ends. Each order is locked and checked again. A restart picks up overdue work from PostgreSQL. Simulation speed settings have no effect.
 4. The Part 6 owner-only driver-candidates GET can show changing results during PENDING. Reading it neither reserves a driver nor influences timing. At expiry AssignmentService runs the shared H3 ranking again and rechecks the locked driver's availability, break, assignment, GPS freshness and distance. The direct demo claim path also checks the initial deadline on stored requests.
 5. A successful claim, driver availability change, request update and DriverAssigned outbox insert commit together. If the transaction fails the request stays due. If nobody qualifies, Fleet moves only next_attempt_at forward 30 seconds. Cancellation markers exclude cancelled orders. The existing late-event handling releases a claim if cancellation won in Order.
-6. Customer impact is a visible “Finding a driver” period. 5–15 seconds measures the initial Fleet search. Kafka, worker load, outages, retries and the existing roughly five-second browser polling interval can increase the time to “Heading to pickup”. No frontend change was made. Part 8 requires approval for moving candidate markers.
+6. Customer impact is a visible “Finding a driver” period. 5–15 seconds measures the initial Fleet search. Kafka, worker load, outages, retries and the existing roughly five-second browser polling interval can increase the time to “Heading to pickup”. No frontend change was made. Part 8D adds moving candidate markers.
 
 **Repeat the test**
 
@@ -361,7 +385,7 @@ The run used controlled driver positions. It exercised the backend through Gatew
 
 ### Stage 6 Part 6 — Nearby drivers for a pending order
 
-A customer requests a trip from Grand Central to the Empire State Building. Two drivers are a block away on opposite sides of an H3 cell boundary. Both can appear in the search. A third driver who is on break or whose last GPS update is 91 seconds old drops out. Viewing candidates reserves nobody. Part 7 adds the 5–15 second search window and Part 8 needs frontend approval before showing markers.
+A customer requests a trip from Grand Central to the Empire State Building. Two drivers are a block away on opposite sides of an H3 cell boundary. Both can appear in the search. A third driver who is on break or whose last GPS update is 91 seconds old drops out. Viewing candidates reserves nobody. Part 7 adds the 5–15 second search window and Part 8D shows candidate markers.
 
 1. Fleet Flyway V10 adds an indexed nullable BIGINT h3_cell to driver_locations. DriverCells backfills legacy positions on startup with a coordinate guard. DriverStateRepository and TripProjection update the cell alongside accepted GPS writes. Late reports cannot rewind the index. Direct SQL fixtures that move a driver must clear or recompute the cell.
 2. Uber H3 Java 4.6.0 maps each position to a resolution 8 cell. DriverCells covers the bounding rectangle of the 5 km circle with overlapping cells, including cells whose centers lie outside. DriverStateRepository includes unindexed rows during upgrades. Near the poles or across the date line Fleet falls back to a full scan. Order keeps the original coordinates.
@@ -859,4 +883,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed local frontend checks. Parts 8D–8F, 9–10 and Stages 7–15 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed local frontend checks. Parts 8E–8F, 9–10 and Stages 7–15 are pending.

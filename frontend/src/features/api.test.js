@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { authenticate } from './auth/authApi.js'
 import { listOrders, createOrder } from './orders/orderApi.js'
-import { getTracking } from './tracking/trackingApi.js'
+import { getDriverCandidates, getTracking } from './tracking/trackingApi.js'
 
 const credentials = { email: 'customer@example.test', password: 'test-only' }
 
@@ -53,6 +53,15 @@ test('orders and tracking use the customer session, expected URLs and request bo
   )
 })
 
+test('discovery sends the session and order ID and preserves a closed search', async (t) => {
+  const request = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 409 }))
+  await assert.rejects(getDriverCandidates('abc', 'order-123'), { code: 409 })
+  const [url, options] = request.mock.calls[0].arguments
+  assert.equal(url, '/api/v1/orders/order-123/driver-candidates')
+  assert.equal(options.method, 'GET')
+  assert.equal(options.headers.Authorization, 'Bearer abc')
+})
+
 test('order list and tracking requests propagate cancellation', async (t) => {
   t.mock.method(globalThis, 'fetch', async (_, { signal }) => {
     signal.throwIfAborted()
@@ -61,5 +70,6 @@ test('order list and tracking requests propagate cancellation', async (t) => {
   const controller = new AbortController()
   controller.abort()
   await assert.rejects(listOrders('abc', 0, controller.signal), { name: 'AbortError' })
+  await assert.rejects(getDriverCandidates('abc', 'order-123', controller.signal), { name: 'AbortError' })
   await assert.rejects(getTracking('abc', 'order-123', controller.signal), { name: 'AbortError' })
 })

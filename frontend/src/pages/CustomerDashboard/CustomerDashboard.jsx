@@ -1,5 +1,6 @@
 import React from 'react'
 import { useOrders } from '../../features/orders/hooks/useOrders'
+import { useDriverCandidates } from '../../features/tracking/hooks/useDriverCandidates'
 import { useTracking } from '../../features/tracking/hooks/useTracking'
 import FleetMap from '../../components/map/FleetMap/FleetMap'
 import Sidebar, { SidebarLink } from '../../components/layout/Sidebar/Sidebar'
@@ -18,6 +19,8 @@ export default function CustomerDashboard({ token, logout }) {
   const { view, issue } = useTracking(token, id)
   const order = view?.order ?? orders.find((o) => o.id === id)
   const trip = view?.trip ?? null
+  const searching = order?.status === 'PENDING' && !trip
+  const candidates = useDriverCandidates(token, searching ? id : null)
   const done = order?.status === 'DELIVERED'
   return (
     <>
@@ -94,7 +97,7 @@ export default function CustomerDashboard({ token, logout }) {
           </div>
         )}
       </Sidebar>
-      <FleetMap order={order} trip={trip} />
+      <FleetMap order={order} trip={trip} candidates={candidates} />
     </>
   )
 }
