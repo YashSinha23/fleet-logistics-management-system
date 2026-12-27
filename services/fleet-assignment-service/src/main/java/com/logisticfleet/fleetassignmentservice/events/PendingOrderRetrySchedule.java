@@ -11,7 +11,7 @@ import java.util.UUID;
 
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
-@Profile("fleet-pending-order-retry")
+@Profile({"fleet-order-consumer", "fleet-pending-order-retry"})
 class PendingOrderRetrySchedule {
 
     private static final Logger log = LoggerFactory.getLogger(PendingOrderRetrySchedule.class);
@@ -25,7 +25,7 @@ class PendingOrderRetrySchedule {
         this.handler = handler;
     }
 
-    @Scheduled(fixedDelay = 5000)
+    @Scheduled(fixedDelay = 250)
     public void retryDueOrders() {
         for (UUID orderId : requests.findDueOrders(BATCH_SIZE)) {
             try {

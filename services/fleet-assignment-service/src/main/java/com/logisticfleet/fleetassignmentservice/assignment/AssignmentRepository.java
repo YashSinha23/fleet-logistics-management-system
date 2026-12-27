@@ -29,6 +29,13 @@ public class AssignmentRepository {
                 .single();
     }
 
+    public boolean isSearching(UUID orderId) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM order_assignment_requests
+                    WHERE order_id = :id AND search_deadline_at > clock_timestamp())
+                """).param("id", orderId).query(Boolean.class).single();
+    }
+
     public Optional<Assignment> findActiveByOrderId(UUID orderId) {
         return jdbc.sql("""
                 SELECT id, order_id, driver_id, status,

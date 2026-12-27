@@ -19,8 +19,8 @@ Assert-Condition ($later.observedAt -eq $frozen.observedAt -and $later.progress 
     $later.position.longitude -eq $frozen.position.longitude) 'Map exposed motion during GPS loss.'
 $probe = New-PendingOrder
 Wait-For 'Fleet to defer the second order' {
-    (Read-Database $fleetDb "SELECT count(*) FROM order_assignment_requests WHERE order_id='$probe' AND assignment_id IS NULL AND next_attempt_at > now()") -eq '1'
-} 15 | Out-Null
+    (Read-Database $fleetDb "SELECT count(*) FROM order_assignment_requests WHERE order_id='$probe' AND assignment_id IS NULL AND next_attempt_at > search_deadline_at AND next_attempt_at > now()") -eq '1'
+} 30 | Out-Null
 Assert-Condition ((Invoke-Api POST "/api/v1/orders/$probe/cancel" 200).status -eq 'CANCELLED') 'Probe cancellation failed.'
 Write-Host 'PASS: map snapshot stayed fixed, stale fleet excluded and probe order cancelled.'
 Wait-For 'fresh positions and customer map after GPS restoration' {

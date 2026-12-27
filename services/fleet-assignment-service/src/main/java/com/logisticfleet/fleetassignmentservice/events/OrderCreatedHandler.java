@@ -35,12 +35,9 @@ class OrderCreatedHandler {
     @Transactional
     public void handle(OrderCreated event, String payload) {
         assignmentRepository.lockOrder(event.orderId());
-        if (assignmentRepository.isCancelled(event.orderId())
-                || !requests.insert(event.orderId(), event.eventId(), payload)) {
-            return;
+        if (!assignmentRepository.isCancelled(event.orderId())) {
+            requests.insert(event.orderId(), event.eventId(), payload);
         }
-
-        attemptAssignment(event);
     }
 
     @Transactional

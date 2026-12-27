@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the working implementation through Stage 6 Part 6. This guide is self-contained. The separate Logistics_Fleet_Management_System_Handoff.md tracks the roadmap, run configurations and verification steps.
+This guide covers the working implementation through Stage 6 Part 7. This guide is self-contained. The separate Logistics_Fleet_Management_System_Handoff.md tracks the roadmap, run configurations and verification steps.
 
 ## The short explanation
 
@@ -53,11 +53,13 @@ Order derives the customer ID from the token. It stores the original coordinates
 
 ### 2. Choosing a driver
 
+When Fleet receives OrderCreated, it saves one random 5–15 second search deadline. The order remains PENDING and no driver is reserved during the window. The worker evaluates current candidates at expiry.
+
 Fleet's demo profile seeds 100 reproducible driver IDs and vehicles. Simulated drivers have no login. Fleet ranks available drivers using straight-line Haversine distance to pickup, with a 5 km maximum, a 90-second position freshness limit and UUID tie-breaking. The nearest eligible driver may have a longer road journey than another driver. OSRM routing happens later.
 
 Fleet serializes competing work for the same order with a PostgreSQL transaction advisory lock. It checks cancellation and existing claims, skips locked candidate rows, locks the selected driver and position, then rechecks eligibility. Partial unique indexes prevent two active assignments for one driver or one order. The transaction records the claim and marks the driver unavailable. For a Kafka order, it also records the assignment on the stored request and queues DriverAssigned.
 
-With no eligible driver, the order stays PENDING. A worker scans up to 20 due requests every five seconds. A failed business attempt schedules another opportunity about 30 seconds later. A customer can cancel a pending order at `POST /api/v1/orders/{id}/cancel`. Fleet records a cancellation marker, ignores late creation and releases a competing claim. Order ignores a late assignment after cancellation. Cancellation after assignment currently returns 409.
+With no eligible driver, the order stays PENDING. A worker checks up to 20 due requests 250 ms after each batch. A failed business attempt schedules another opportunity about 30 seconds later. A customer can cancel a pending order at `POST /api/v1/orders/{id}/cancel`. Fleet records a cancellation marker, ignores late creation and releases a competing claim. Order ignores a late assignment after cancellation. Cancellation after assignment currently returns 409.
 
 ### 3. Turning an assignment into motion
 
@@ -248,7 +250,7 @@ The trip-workers profile binds SimulationRules from services/simulation-service/
 
 TripTiming draws once per assignment using the seed and assignment ID. Draws are repeatable for those inputs, independent of route estimates. Stationary legs receive no travel delay. TripWorker uses monotonic elapsed time for movement and measured trip duration. At 10×, five real seconds advance travel by 50 simulated seconds. A 30 simulated second wait is converted back to three real seconds, rounded up to nanoseconds. The next tick observes progress, so the total can exceed the sum of estimates and delays. Report timestamps, alerts and eligibility use real time. Slow network calls can still delay a tick.
 
-Driver count, freshness, alert thresholds and assignment radius remain with the existing services. Part 3 adds an independent roaming speed. GPS interruptions are implemented in Part 5 and random discovery deadlines are planned for Part 7. Assignment currently starts immediately.
+Driver count, freshness, alert thresholds and assignment radius remain with the existing services. Part 3 adds an independent roaming speed. GPS interruptions are implemented in Part 5 and Part 7 adds a persistent search deadline before assignment.
 
 **Local evidence for 6.1.** Java 21 offline packaging of Simulation and its dependencies passed with 24 Simulation tests, zero skipped. In the isolated Stage 5 regression, order 853f3662 reached pickup while Tracking was stopped. After restart the order reached DELIVERED and Fleet released the driver. A direct read of the disposable summary confirmed the override values of 36 s wait and zero extra delays on both legs. The 2,157.1 m route had a 267.8 s OSRM estimate and 362.74 simulated seconds including tick rounding. Replaying both arrivals with old and new IDs left two notices and one summary. The launcher exited successfully and removed its stack. Root clean verify and push remain with the user.
 
@@ -262,7 +264,7 @@ Driver count, freshness, alert thresholds and assignment radius remain with the 
 4. Planning finishes before writes. A routing failure or exhausting 80 attempts for one driver aborts placement. The same seed, retained positions, target set and OSRM graph reproduce the layout. Ordinary restarts with all positions present make no Fleet placement requests. Simulation continues to load and snap the catalog on its own startup.
 5. Standalone `--redistribute-idle` targets only existing simulated demo drivers with a position, available=true and no ACTIVE assignment. Fleet locks each candidate via AssignmentRepository, checks its timestamp and writes a newer point in one transaction. A conflict aborts the batch. This changes latest locations and freshness without deleting orders, history or assignments. Stop Fleet and Simulation before use so old in-memory positions cannot overwrite the new layout.
 
-Nearby drivers can still share streets and the sample order always uses the same two stops. Part 2 changes initial placement only. Part 3 adds roaming. Part 6 adds H3 discovery. Search delays and the candidate map remain future work.
+Nearby drivers can still share streets and the sample order always uses the same two stops. Part 2 changes initial placement only. Part 3 adds roaming. Part 6 adds H3 discovery. Part 7 adds search delays. The candidate map remains future work.
 
 ### Stage 6 Part 3 — Continuous road roaming
 
@@ -331,7 +333,7 @@ To rerun after packaging, use PowerShell from the root with Docker and OSRM runn
 
 ### Stage 6 Part 6 — Nearby drivers for a pending order
 
-A customer requests a trip from Grand Central to the Empire State Building. Two drivers are a block away on opposite sides of an H3 cell boundary. Both can appear in the search. A third driver who is on break or whose last GPS update is 91 seconds old drops out. Viewing candidates reserves nobody. Assignment can still finish immediately. Part 7 adds the 5–15 second search window and Part 8 needs frontend approval before showing markers.
+A customer requests a trip from Grand Central to the Empire State Building. Two drivers are a block away on opposite sides of an H3 cell boundary. Both can appear in the search. A third driver who is on break or whose last GPS update is 91 seconds old drops out. Viewing candidates reserves nobody. Part 7 adds the 5–15 second search window and Part 8 needs frontend approval before showing markers.
 
 1. Fleet Flyway V10 adds an indexed nullable BIGINT h3_cell to driver_locations. DriverCells backfills legacy positions on startup with a coordinate guard. DriverStateRepository and TripProjection update the cell alongside accepted GPS writes. Late reports cannot rewind the index. Direct SQL fixtures that move a driver must clear or recompute the cell.
 2. Uber H3 Java 4.6.0 maps each position to a resolution 8 cell. DriverCells covers the bounding rectangle of the 5 km circle with overlapping cells, including cells whose centers lie outside. DriverStateRepository includes unindexed rows during upgrades. Near the poles or across the date line Fleet falls back to a full scan. Order keeps the original coordinates.
@@ -374,9 +376,52 @@ $env:FLEET_E2E_KAFKA_PORT = '29093'
 
 4. GET `http://localhost:8090/api/v1/orders/{{orderId}}/driver-candidates` twice. Check count against the array length. A pending order can have zero matches. An already assigned order returns 409. For a pending order POST `http://localhost:8090/api/v1/orders/{{orderId}}/cancel` and repeat GET for 409. Restore the original Fleet profiles and restart it.
 
+### Stage 6 Part 7 — Timed driver search
+
+Suppose an order starts with a driver 200 m away. Fleet draws 9 seconds. That driver goes on break at second 4 and another moves within 500 m. When the window ends, Fleet considers the second driver. Two customers can see the same anonymous candidate while searching. Only one can claim that driver.
+
+1. Order still returns HTTP 201 with PENDING. After the outbox publishes OrderCreated, Fleet's OrderCreatedHandler takes the order lock, checks cancellation and saves the request. It returns without claiming a driver or sleeping on the Kafka thread.
+2. In OrderAssignmentRequestRepository PostgreSQL picks one whole number from 5 through 15 inclusive. The clock starts at the Fleet insert. Flyway V11 adds search_deadline_at. Initially next_attempt_at equals that deadline. Replayed events cannot reset either timestamp. Existing pre-V11 rows keep their old retry schedules with a null search deadline.
+3. PendingOrderRetrySchedule runs under fleet-order-consumer or fleet-pending-order-retry. Enabling both still starts one schedule. It checks up to 20 due requests 250 ms after each batch ends. Each order is locked and checked again. A restart picks up overdue work from PostgreSQL. Simulation speed settings have no effect.
+4. The Part 6 owner-only driver-candidates GET can show changing results during PENDING. Reading it neither reserves a driver nor influences timing. At expiry AssignmentService runs the shared H3 ranking again and rechecks the locked driver's availability, break, assignment, GPS freshness and distance. The direct demo claim path also checks the initial deadline on stored requests.
+5. A successful claim, driver availability change, request update and DriverAssigned outbox insert commit together. If the transaction fails the request stays due. If nobody qualifies, Fleet moves only next_attempt_at forward 30 seconds. Cancellation markers exclude cancelled orders. The existing late-event handling releases a claim if cancellation won in Order.
+6. Customer impact is a visible “Finding a driver” period. 5–15 seconds measures the initial Fleet search. Kafka, worker load, outages, retries and the existing roughly five-second browser polling interval can increase the time to “Heading to pickup”. No frontend change was made. Part 8 requires approval for moving candidate markers.
+
+**Repeat the test**
+
+1. In IntelliJ use JDK 21, start Docker Desktop and run the usual root Maven clean verify with local database configuration and the existing Auth key pair. This packages the jars. The Fleet listener tests advance database timestamps to test expiry without waiting.
+2. In the repository root PowerShell terminal run the following for a real-time check. The port override avoids the existing local test broker.
+
+```powershell
+$env:FLEET_E2E_KAFKA_PORT = '29093'
+.\infra\stage4-e2e\verify.ps1 -CheckSearch -JavaExe "$HOME/.jdks/openjdk-21.0.2/bin/java.exe"
+```
+
+3. The launcher provisions disposable PostgreSQL and Kafka and runs Auth, Order, Fleet and Gateway. It checks search visibility, cancels one search, changes eligibility on another and restarts Fleet with two orders sharing one remaining driver. Expect four rows of window and claim seconds, followed by PASS. Empty claim times represent the cancelled and deferred orders. Logs remain in target/stage4-e2e.
+4. For manual testing, use the Part 6 Postman login and create-order examples with the normal Map profiles, including fleet-order-consumer, fleet-pending-order-retry and fleet-outbox-publisher. Keep the demo and GPS workers running. Check Fleet starts at migration V11. Immediately GET /api/v1/orders/{{orderId}} and /api/v1/orders/{{orderId}}/driver-candidates via Gateway with your customer token. Repeat every 1–2 seconds. Expect PENDING and a 200 candidate list until a claim closes discovery (409). Order then shows ASSIGNED when the event arrives. Create a second order and POST /api/v1/orders/{{orderId}}/cancel while pending. Confirm CANCELLED after the deadline.
+5. To inspect timing in IntelliJ's Fleet database console, run this read-only query. A claim must never predate its deadline. A later next_attempt_at indicates a retry.
+
+```sql
+SELECT r.order_id, r.search_deadline_at - r.received_at AS search_window,
+       r.search_deadline_at, r.next_attempt_at, a.assigned_at
+FROM order_assignment_requests r LEFT JOIN assignments a ON a.id = r.assignment_id
+ORDER BY r.received_at DESC LIMIT 10;
+```
+
+**Local results.** 45 Fleet and 4 event-contract tests passed. The isolated live run passed with these PostgreSQL measurements in seconds from Fleet receipt.
+
+| Scenario | Window | Claim | Result |
+| --- | ---: | ---: | --- |
+| Cancelled during search | 6 | — | Candidate visible, no claim |
+| Eligible driver changed | 6 | 6.21 | Second driver selected |
+| First competing order across restart | 6 | 12.94 | Original deadline preserved, one claim |
+| Second competing order across restart | 9 | — | Deferred for retry |
+
+The run used controlled driver positions. It exercised the backend through Gateway. The full delivery and GPS-outage suites were not rerun for this change.
+
 ### Stage 6 — Realistic fleet simulation and live driver discovery
 
-The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed local checks and awaits root Maven and CI. Ask before any frontend edits, including Part 8.
+The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. Part 7 passed targeted tests and live verification. Root Maven and CI remain pending. Ask before any frontend edits, including Part 8.
 
 | Part | Deliverable and acceptance check |
 |---|---|
@@ -386,7 +431,7 @@ The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirm
 | 4 | Independent roaming, waiting, repositioning and break decisions. Start with 55/25/15/5 percent at destination. Breaks and active trips exclude drivers from new jobs. Use a separate roaming speed. |
 | 5 | Interrupt GPS independently of motion. Target about 5% interrupted for 2–5 real minutes. Retain last reported map position during loss, preserve 30 s active-trip alerts, 90 s Fleet cutoff and automatic recovery. |
 | 6 | Fleet owns H3 indexing and authenticated candidate discovery. Resolution 8 verified locally against 7, 9 and the full scan including boundaries. Keep exact 5 km, freshness, availability and distance ranking. Return anonymous markers only for the owner's pending order. |
-| 7 | Persist one random 5–15 real-second deadline per order. Keep PENDING, allow cancellation, recheck the shared candidate query at expiry and atomically reserve the closest eligible driver. Retry if none qualify. No consumer sleeps or early reservation. |
+| 7 | Locally verified. Persist one random 5–15 real-second deadline per order. Keep PENDING, allow cancellation, recheck the shared candidate query at expiry and atomically reserve the closest eligible driver. Retry if none qualify. No consumer sleeps or early reservation. |
 | 8 | After explicit frontend approval, refresh nearby moving candidates every 2–3 s during search. On assignment show only the selected vehicle and route. Respect GPS loss. |
 | 9 | Persist driver activity, journey progress, waits and GPS state. Reconcile with Fleet and Tracking on restart without duplicate milestones. |
 | 10 | Create ten orders in two seconds. With enough candidates, verify ten independent windows, distinct simultaneous claims, 20 notices and ten summaries. Exercise stale GPS and restarts. Measure resource use, routing load, Kafka lag and search latency. |

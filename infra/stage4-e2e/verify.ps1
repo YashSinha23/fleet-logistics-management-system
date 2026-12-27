@@ -1,4 +1,4 @@
-param([string] $JavaExe, [switch] $Stage5, [switch] $CheckRoaming, [switch] $CheckBehaviour, [switch] $CheckGps, [switch] $CheckCandidates)
+param([string] $JavaExe, [switch] $Stage5, [switch] $CheckRoaming, [switch] $CheckBehaviour, [switch] $CheckGps, [switch] $CheckCandidates, [switch] $CheckSearch)
 if ($CheckGps -and ($CheckRoaming -or $CheckBehaviour)) { throw 'Run the GPS outage scenario separately.' }
 if ($CheckGps) { $Stage5 = $true }
 if ($CheckBehaviour) { $CheckRoaming = $true }
@@ -249,6 +249,11 @@ if ($Stage5) {
     }
     $fleetProfiles += ',fleet-demo,fleet-outbox-publisher,trip-workers'
 }
+if ($CheckSearch) {
+    if ($Stage5 -or $CheckCandidates) { throw 'Run -CheckSearch separately.' }
+    $fleetProfiles += ',fleet-outbox-publisher'
+    $testEnv.FLEET_SERVICE_URL = 'http://127.0.0.1:18082'
+}
 if ($CheckCandidates) {
     if ($Stage5) { throw 'Run -CheckCandidates separately.' }
     $fleetProfiles = 'e2e'
@@ -310,6 +315,10 @@ SELECT id, 40.7527, -73.9842, clock_timestamp() FROM drivers_added;
     Invoke-Api 'POST' '/api/v1/auth/register' 201 $credentials | Out-Null
     $token = (Invoke-Api 'POST' '/api/v1/auth/login' 200 $credentials).accessToken
     Assert-Condition ([bool]$token) 'Auth did not issue a customer token.'
+    if ($CheckSearch) {
+        . (Join-Path $root 'infra/stage6-e2e/search.ps1')
+        return
+    }
     if ($CheckCandidates) {
         . (Join-Path $root 'infra/stage6-e2e/candidates.ps1')
         return
@@ -428,7 +437,7 @@ SELECT id, 40.7527, -73.9842, clock_timestamp() FROM drivers_added;
     } 90
     Assert-Condition ($retained -eq $recovered) 'Order published a different event after Kafka returned.'
     Wait-For 'Fleet to queue the unassigned request for retry' {
-        (Read-Database $fleetDb "SELECT (assignment_id IS NULL AND next_attempt_at > clock_timestamp())::text FROM order_assignment_requests WHERE order_id='$waiting';") -eq 'true'
+        (Read-Database $fleetDb "SELECT (assignment_id IS NULL AND next_attempt_at > search_deadline_at AND next_attempt_at > clock_timestamp())::text FROM order_assignment_requests WHERE order_id='$waiting';") -eq 'true'
     } | Out-Null
     Assert-Condition ((Invoke-Api 'GET' "/api/v1/orders/$waiting" 200).status -eq 'PENDING') 'The order assigned with no driver available.'
 

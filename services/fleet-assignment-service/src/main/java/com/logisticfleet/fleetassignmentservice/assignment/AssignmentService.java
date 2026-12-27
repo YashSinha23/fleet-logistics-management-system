@@ -35,7 +35,7 @@ public class AssignmentService {
             double pickupLongitude
     ) {
         assignments.lockOrder(orderId);
-        if (assignments.isCancelled(orderId)) {
+        if (assignments.isCancelled(orderId) || assignments.isSearching(orderId)) {
             return Optional.empty();
         }
 

@@ -63,6 +63,19 @@ class OrderEventsListenerTests {
         var listener = new OrderEventsListener(json, handler, assignmentService);
 
         listener.receive(record);
+        var deadline = deadline();
+        listener.receive(record);
+        assertEquals(deadline, deadline());
+        assertTrue(jdbc.sql("""
+                SELECT search_deadline_at = next_attempt_at AND
+                    extract(epoch FROM search_deadline_at - received_at) BETWEEN 5 AND 15
+                FROM order_assignment_requests WHERE order_id = ?
+                """).param(orderId).query(Boolean.class).single());
+        handler.retryPending(orderId);
+        assertTrue(driverAvailable());
+        assertNoOutboxEvent();
+        makeRetryDue();
+        handler.retryPending(orderId);
         listener.receive(record);
 
         verify(assignmentService).assignDriver(
@@ -123,6 +136,11 @@ class OrderEventsListenerTests {
         var listener = new OrderEventsListener(json, handler, assignmentService);
         listener.receive(orderCreated(orderId.toString()));
         assertFalse(requests.findDueOrders(100).contains(orderId));
+        makeRetryDue();
+        var firstDeadline = deadline();
+        handler.retryPending(orderId);
+        assertEquals(firstDeadline, deadline());
+        assertFalse(requests.findDueOrders(100).contains(orderId));
 
         createFreshDriver();
         handler.retryPending(orderId);
@@ -159,14 +177,15 @@ class OrderEventsListenerTests {
     }
 
     @Test
-    void rollsBackRequestWhenAssignmentProcessingFails() {
+    void keepsDueRequestWhenAssignmentProcessingFails() {
         doThrow(new IllegalStateException("Assignment unavailable"))
                 .when(assignmentService).assignDriver(eq(orderId), anyDouble(), anyDouble());
         var listener = new OrderEventsListener(json, handler, assignmentService);
 
-        assertThrows(IllegalStateException.class, () -> listener.receive(orderCreated(orderId.toString())));
-
-        assertNoRequest();
+        listener.receive(orderCreated(orderId.toString()));
+        makeRetryDue();
+        assertThrows(IllegalStateException.class, () -> handler.retryPending(orderId));
+        assertTrue(requests.findDuePayload(orderId).isPresent());
     }
 
     @Test
@@ -178,11 +197,12 @@ class OrderEventsListenerTests {
         }).when(outbox).append(any(UUID.class), eq(orderId), any(UUID.class), anyString(), anyString());
         var listener = new OrderEventsListener(json, handler, assignmentService);
 
-        var failure = assertThrows(IllegalStateException.class,
-                () -> listener.receive(orderCreated(orderId.toString())));
+        listener.receive(orderCreated(orderId.toString()));
+        makeRetryDue();
+        var failure = assertThrows(IllegalStateException.class, () -> handler.retryPending(orderId));
         assertEquals("Failure after the Fleet outbox insert", failure.getMessage());
 
-        assertNoRequest();
+        assertTrue(requests.findDuePayload(orderId).isPresent());
         assertNoOutboxEvent();
         assertTrue(jdbc.sql("SELECT id FROM assignments WHERE order_id = :id")
                 .param("id", orderId).query(UUID.class).optional().isEmpty());
@@ -222,6 +242,8 @@ class OrderEventsListenerTests {
         var cancellation = orderCancelled();
 
         listener.receive(orderCreated(orderId.toString()));
+        makeRetryDue();
+        handler.retryPending(orderId);
         assertFalse(driverAvailable());
         listener.receive(cancellation);
 
@@ -284,10 +306,17 @@ class OrderEventsListenerTests {
                 .param("id", driverId).query(Boolean.class).single();
     }
 
+    private OffsetDateTime deadline() {
+        return jdbc.sql("SELECT search_deadline_at FROM order_assignment_requests WHERE order_id = ?")
+                .param(orderId).query(OffsetDateTime.class).single();
+    }
+
     private void makeRetryDue() {
         jdbc.sql("""
                 UPDATE order_assignment_requests
-                SET next_attempt_at = clock_timestamp() - INTERVAL '1 second'
+                SET received_at = received_at - INTERVAL '1 minute',
+                    search_deadline_at = search_deadline_at - INTERVAL '1 minute',
+                    next_attempt_at = clock_timestamp() - INTERVAL '1 second'
                 WHERE order_id = :id
                 """).param("id", orderId).update();
     }

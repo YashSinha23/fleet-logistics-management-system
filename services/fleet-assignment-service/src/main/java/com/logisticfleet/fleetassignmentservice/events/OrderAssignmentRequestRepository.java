@@ -16,16 +16,21 @@ class OrderAssignmentRequestRepository {
         this.jdbc = jdbc;
     }
 
-    boolean insert(UUID orderId, UUID eventId, String payload) {
-        return jdbc.sql("""
-                INSERT INTO order_assignment_requests (order_id, event_id, payload)
-                VALUES (:orderId, :eventId, CAST(:payload AS jsonb))
+    void insert(UUID orderId, UUID eventId, String payload) {
+        jdbc.sql("""
+                WITH search AS (
+                    SELECT statement_timestamp() AS started,
+                           statement_timestamp() + (5 + floor(random() * 11)) * INTERVAL '1 second' AS deadline
+                )
+                INSERT INTO order_assignment_requests
+                    (order_id, event_id, payload, received_at, search_deadline_at, next_attempt_at)
+                SELECT :orderId, :eventId, CAST(:payload AS jsonb), started, deadline, deadline FROM search
                 ON CONFLICT (order_id) DO NOTHING
                 """)
                 .param("orderId", orderId)
                 .param("eventId", eventId)
                 .param("payload", payload)
-                .update() == 1;
+                .update();
     }
 
     void recordAssignment(UUID orderId, UUID assignmentId) {
