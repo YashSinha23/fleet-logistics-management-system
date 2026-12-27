@@ -1,0 +1,65 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { authenticate } from './auth/authApi.js'
+import { listOrders, createOrder } from './orders/orderApi.js'
+import { getTracking } from './tracking/trackingApi.js'
+
+const credentials = { email: 'customer@example.test', password: 'test-only' }
+
+test('registration precedes sign-in and neither request sends a bearer token', async (t) => {
+  const request = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ accessToken: 'abc' }),
+  )
+  assert.equal(await authenticate(credentials, true), 'abc')
+  assert.deepEqual(
+    request.mock.calls.map((call) => call.arguments[0]),
+    ['/api/v1/auth/register', '/api/v1/auth/login'],
+  )
+  for (const {
+    arguments: [, options],
+  } of request.mock.calls) {
+    assert.equal(options.method, 'POST')
+    assert.equal(options.headers.Authorization, undefined)
+    assert.deepEqual(JSON.parse(options.body), credentials)
+  }
+})
+
+test('failed registration stops before sign-in and preserves the error code', async (t) => {
+  const request = t.mock.method(
+    globalThis,
+    'fetch',
+    async () => new Response(null, { status: 409 }),
+  )
+  await assert.rejects(authenticate(credentials, true), { code: 409 })
+  assert.equal(request.mock.callCount(), 1)
+})
+
+test('orders and tracking use the customer session, expected URLs and request bodies', async (t) => {
+  const request = t.mock.method(globalThis, 'fetch', async () => Response.json({}))
+  const sample = { pickup: { address: 'Midtown' }, delivery: { address: 'Empire State Building' } }
+  await listOrders('abc', 2)
+  await createOrder('abc', sample)
+  await getTracking('abc', 'order-123')
+  assert.deepEqual(
+    request.mock.calls.map(({ arguments: [url, options] }) => {
+      assert.equal(options.headers.Authorization, 'Bearer abc')
+      return [url, options.method, options.body]
+    }),
+    [
+      ['/api/v1/orders?size=20&page=2', 'GET', undefined],
+      ['/api/v1/orders', 'POST', JSON.stringify(sample)],
+      ['/api/v1/tracking/order-123', 'GET', undefined],
+    ],
+  )
+})
+
+test('order list and tracking requests propagate cancellation', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (_, { signal }) => {
+    signal.throwIfAborted()
+    return Response.json({})
+  })
+  const controller = new AbortController()
+  controller.abort()
+  await assert.rejects(listOrders('abc', 0, controller.signal), { name: 'AbortError' })
+  await assert.rejects(getTracking('abc', 'order-123', controller.signal), { name: 'AbortError' })
+})

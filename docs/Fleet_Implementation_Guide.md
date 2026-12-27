@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the working implementation through Stage 6 Part 8A. This guide is self-contained. The separate Logistics_Fleet_Management_System_Handoff.md tracks the roadmap, run configurations and verification steps.
+This guide covers the working implementation through Stage 6 Part 8B. This guide is self-contained. The separate Logistics_Fleet_Management_System_Handoff.md tracks the roadmap, run configurations and verification steps.
 
 ## The short explanation
 
@@ -444,11 +444,39 @@ Each styled page and component imports its colocated Name.module.css. FleetMap p
 3. Toggle registration and back, check an incorrect password, then sign in. Verify order selection, pagination when available, sample creation, pending status, assigned driver, route colors and legend. Sign out and confirm the login form returns.
 4. Stop Vite with Ctrl+C. Root Maven and GitHub push remain with the user.
 
-**Next.** Approval covered 8A only. Ask before 8B (feature APIs and hooks), then plan 8C (map layers), 8D (candidate polling and markers), 8E (search transitions and errors) and 8F (responsive regression checks). Candidate markers are still pending.
+8B extracts feature APIs and hooks. Candidate markers remain planned for 8D.
+
+### Stage 6 Part 8B — Feature APIs and React hooks
+
+The user confirmed 8A Maven passed (137e449) with CI processing. This step keeps the same JavaScript pages, map, CSS Modules and HTTP contract. It adds no dependency, route, token storage or new customer action.
+
+**How the customer flow works**
+
+1. App calls useAuth. Login collects the form values and calls submit. In registration mode authApi registers the customer first, then signs in only on success. The token stays in React memory. Signing out clears it and unmounts the dashboard.
+2. CustomerDashboard calls useOrders to load 20 orders at a time. The hook selects the first result, manages pagination, creates the same Midtown sample and selects the new order. A page change aborts the previous list request.
+3. useTracking receives the token and selected order ID. It requests the current snapshot immediately, then schedules the next poll about five seconds from the previous start, with a one-second minimum delay after completion. Results only apply to the selected order. Switching orders or signing out aborts the request and clears the timer.
+4. A delivered or cancelled order stops polling. HTTP 401, 403 and 404 stop updates and report the error. Transient failures retain the previous snapshot and retry. The dashboard passes the matching order and trip to FleetMap as before.
+
+| Files under frontend/src | Responsibility |
+| --- | --- |
+| features/auth/useAuth.js and authApi.js | Form mode, busy/error state, session, register and login |
+| features/orders/hooks/useOrders.js and features/orders/orderApi.js | List, page, select and create |
+| features/tracking/hooks/useTracking.js and features/tracking/trackingApi.js | Tracking request, polling lifecycle and snapshot state |
+| services/apiClient.js | Existing shared Gateway URL prefix, bearer header, timeout and error handling |
+| features/api.test.js | Request contract and cancellation tests using Node's built-in test runner |
+
+**Verification and repeat steps**
+
+1. In the IntelliJ terminal run `cd frontend`, then `npm ci` if dependencies are missing, `npm test` and `npm run build`. Six tests passed locally (four API tests and two route tests). Vite produced the same CSS bundle as 8A.
+2. For manual verification start the usual Map services and OSRM, run `npm run dev`, then open the printed URL. At desktop and mobile widths check failed login, registration toggle, sign-in, sample order creation, pending and assigned states, and sign-out.
+3. In browser Network tools filter for /api/v1/. If at least 21 orders exist, switch Older and Newer and check page=1 then page=0. Select another order during a slow response. Only the new selection should update the map. Confirm no further tracking requests for a cancelled order or after sign-out. Wait at least one polling interval.
+4. A temporary Chrome harness compared the original and updated production builds using fixed API responses, blank map tiles and reduced motion. Login, login error, registration, empty dashboard, pending and assigned states matched pixel for pixel at 1440×900 and 390×844. Pagination, switching away from a delayed response, terminal cancellation and logout also passed. Live backend and OSRM integration were outside this check.
+
+**Next.** Ask for approval before 8C (map layers). Candidate polling and moving markers remain in 8D, followed by transitions and errors in 8E and responsive regression testing in 8F.
 
 ### Stage 6 — Realistic fleet simulation and live driver discovery
 
-The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. The user confirmed Part 7 Maven passed (5e9d962) with CI processing. Part 8A passed local frontend checks. Ask before further frontend edits.
+The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. The user confirmed Part 7 Maven passed (5e9d962) with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed local frontend checks. Ask before further frontend edits.
 
 | Part | Deliverable and acceptance check |
 |---|---|
@@ -459,7 +487,7 @@ The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirm
 | 5 | Interrupt GPS independently of motion. Target about 5% interrupted for 2–5 real minutes. Retain last reported map position during loss, preserve 30 s active-trip alerts, 90 s Fleet cutoff and automatic recovery. |
 | 6 | Fleet owns H3 indexing and authenticated candidate discovery. Resolution 8 verified locally against 7, 9 and the full scan including boundaries. Keep exact 5 km, freshness, availability and distance ranking. Return anonymous markers only for the owner's pending order. |
 | 7 | Locally verified. Persist one random 5–15 real-second deadline per order. Keep PENDING, allow cancellation, recheck the shared candidate query at expiry and atomically reserve the closest eligible driver. Retry if none qualify. No consumer sleeps or early reservation. |
-| 8 | 8A page extraction and CSS Modules verified locally. After further frontend approval, refresh nearby moving candidates every 2–3 s during search. On assignment show only the selected vehicle and route. Respect GPS loss. |
+| 8 | 8A page extraction and CSS Modules and 8B feature APIs and hooks verified locally. After further frontend approval, refresh nearby moving candidates every 2–3 s during search. On assignment show only the selected vehicle and route. Respect GPS loss. |
 | 9 | Persist driver activity, journey progress, waits and GPS state. Reconcile with Fleet and Tracking on restart without duplicate milestones. |
 | 10 | Create ten orders in two seconds. With enough candidates, verify ten independent windows, distinct simultaneous claims, 20 notices and ten summaries. Exercise stale GPS and restarts. Measure resource use, routing load, Kafka lag and search latency. |
 

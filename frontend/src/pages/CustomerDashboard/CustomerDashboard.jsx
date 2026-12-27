@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react'
-import api from '../../services/apiClient'
+import React from 'react'
+import { useOrders } from '../../features/orders/hooks/useOrders'
+import { useTracking } from '../../features/tracking/hooks/useTracking'
 import FleetMap from '../../components/map/FleetMap/FleetMap'
 import Sidebar, { SidebarLink } from '../../components/layout/Sidebar/Sidebar'
 import styles from './CustomerDashboard.module.css'
@@ -11,82 +12,12 @@ const labels = {
   DELIVERED: 'Delivered',
   CANCELLED: 'Cancelled',
 }
-const sample = {
-  pickup: { address: 'Midtown pickup', latitude: 40.758, longitude: -73.98 },
-  delivery: { address: 'Empire State Building', latitude: 40.7484, longitude: -73.9857 },
-}
-
 export default function CustomerDashboard({ token, logout }) {
-  const [orders, setOrders] = useState([])
-  const [id, setId] = useState('')
-  const [view, setView] = useState(null)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(true)
-  const [page, setPage] = useState(0)
-  const [issue, setIssue] = useState('')
-  useEffect(() => {
-    const c = new AbortController()
-    setBusy(true)
-    api('orders?size=20&page=' + page, token, null, c.signal)
-      .then((rows) => {
-        setOrders(rows)
-        setId(rows[0]?.id || '')
-        setError('')
-      })
-      .catch((e) => {
-        if (!c.signal.aborted) setError(e.message)
-      })
-      .finally(() => {
-        if (!c.signal.aborted) setBusy(false)
-      })
-    return () => c.abort()
-  }, [token, page])
-  useEffect(() => {
-    setView(null)
-    setIssue('')
-    if (!id) return
-    const c = new AbortController()
-    let timer
-    async function poll() {
-      const start = Date.now()
-      try {
-        const data = await api('tracking/' + id, token, null, c.signal)
-        if (c.signal.aborted) return
-        setView(data)
-        setIssue('')
-        if (['DELIVERED', 'CANCELLED'].includes(data.order.status)) return
-      } catch (e) {
-        if (c.signal.aborted) return
-        if ([401, 403, 404].includes(e.code)) {
-          setView(null)
-          setIssue(e.message)
-          return
-        }
-        setIssue('Updates paused. Retrying…')
-      }
-      timer = setTimeout(poll, Math.max(1000, 5000 - (Date.now() - start)))
-    }
-    poll()
-    return () => {
-      c.abort()
-      clearTimeout(timer)
-    }
-  }, [id, token])
-  async function create() {
-    setBusy(true)
-    setError('')
-    try {
-      const item = await api('orders', token, sample)
-      setOrders((old) => [item, ...old])
-      setId(item.id)
-    } catch (e) {
-      setError(e.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-  const order = view?.order.id === id ? view.order : orders.find((o) => o.id === id)
-  const trip = view?.order.id === id ? view.trip : null
+  const { orders, id, selectOrder, create, error, busy, firstPage, hasOlder, newer, older } =
+    useOrders(token)
+  const { view, issue } = useTracking(token, id)
+  const order = view?.order ?? orders.find((o) => o.id === id)
+  const trip = view?.trip ?? null
   const done = order?.status === 'DELIVERED'
   return (
     <>
@@ -96,7 +27,11 @@ export default function CustomerDashboard({ token, logout }) {
           <SidebarLink onClick={logout}>Sign out</SidebarLink>
         </div>
         {!!orders.length && (
-          <select aria-label="Select order" value={id} onChange={(e) => setId(e.target.value)}>
+          <select
+            aria-label="Select order"
+            value={id}
+            onChange={(e) => selectOrder(e.target.value)}
+          >
             {orders.map((o) => (
               <option key={o.id} value={o.id}>
                 #{o.id.slice(0, 8)} · {o.delivery.address}
@@ -104,12 +39,12 @@ export default function CustomerDashboard({ token, logout }) {
             ))}
           </select>
         )}
-        {(page > 0 || orders.length >= 20) && (
+        {(!firstPage || hasOlder) && (
           <div className={styles.line}>
-            <SidebarLink disabled={busy || !page} onClick={() => setPage(page - 1)}>
+            <SidebarLink disabled={busy || firstPage} onClick={newer}>
               Newer
             </SidebarLink>
-            <SidebarLink disabled={busy || orders.length < 20} onClick={() => setPage(page + 1)}>
+            <SidebarLink disabled={busy || !hasOlder} onClick={older}>
               Older
             </SidebarLink>
           </div>
@@ -149,7 +84,7 @@ export default function CustomerDashboard({ token, logout }) {
           <h1>{busy ? 'Loading…' : 'No deliveries here'}</h1>
         )}
         {(error || issue) && <p role="alert">{error || issue}</p>}
-        {!page && (
+        {firstPage && (
           <div className={styles.sample}>
             <small>SIMULATED DELIVERY</small>
             <p>Midtown → Empire State Building</p>
