@@ -1,0 +1,12 @@
+@import './variables.css';
+
+* {
+  box-sizing: border-box;
+}
+body {
+  font:
+    15px/1.45 system-ui,
+    sans-serif;
+  color: #162f36;
+  background: #f9faf7;
+}

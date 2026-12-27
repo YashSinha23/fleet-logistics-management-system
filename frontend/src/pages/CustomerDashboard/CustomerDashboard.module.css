@@ -1,0 +1,51 @@
+.line,
+.stop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.stops {
+  border-block: 1px solid #e3eae7;
+  padding: 4px 0;
+  margin: 4px 0 16px;
+}
+.stop {
+  justify-content: start;
+  gap: 14px;
+  padding: 13px 0;
+  overflow-wrap: anywhere;
+}
+.stop b {
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: white;
+  font-weight: bold;
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+.pickup {
+  background: var(--color-pickup);
+}
+.delivery {
+  background: var(--color-delivery);
+}
+p.time {
+  color: #546970;
+}
+.time {
+  font-size: 13px;
+}
+.sample {
+  margin-top: auto;
+  padding-top: 22px;
+}
+.sample p {
+  margin: 6px 0 15px;
+}
+@media (max-width: 750px) {
+  .sample {
+    padding-top: 12px;
+  }
+}

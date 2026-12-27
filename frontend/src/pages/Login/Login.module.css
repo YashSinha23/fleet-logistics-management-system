@@ -1,0 +1,11 @@
+.form {
+  margin: auto 0;
+}
+.form button[type='button'] {
+  margin: auto;
+}
+@media (max-width: 750px) {
+  .form input {
+    font-size: 16px;
+  }
+}

@@ -1,0 +1,47 @@
+.header,
+.header strong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.header {
+  height: 68px;
+  padding: 0 4%;
+  background: #102e33;
+  color: white;
+}
+.header strong {
+  font-size: 25px;
+  letter-spacing: -1px;
+  gap: 10px;
+}
+.header i {
+  background: #a6f1c9;
+  color: #112e33;
+  border-radius: 9px;
+  font: 700 24px/32px system-ui;
+  width: 32px;
+  text-align: center;
+}
+.header span {
+  font-weight: 650;
+  letter-spacing: 1.4px;
+  font-size: 11px;
+}
+.header em {
+  letter-spacing: 0;
+  font: 500 13px system-ui;
+  margin-left: 14px;
+  padding: 5px 10px;
+  background: #24454a;
+  color: #c6f6dd;
+  border-radius: 16px;
+}
+@media (max-width: 750px) {
+  .header {
+    height: 55px;
+  }
+  .header span {
+    font-size: 9px;
+  }
+}

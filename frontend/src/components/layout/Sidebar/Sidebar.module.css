@@ -1,0 +1,79 @@
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  padding: 30px clamp(22px, 2.5vw, 44px);
+  background: #fff;
+}
+.sidebar small {
+  font-weight: 650;
+  letter-spacing: 1.4px;
+  font-size: 11px;
+}
+.sidebar small {
+  color: #546970;
+}
+.sidebar h1 {
+  font-size: clamp(27px, 2.3vw, 36px);
+  letter-spacing: -1.2px;
+  line-height: 1.15;
+  margin: 24px 0 8px;
+}
+.sidebar p {
+  margin: 0 0 20px;
+  color: #536970;
+}
+.sidebar :is(label, input, select, button) {
+  display: block;
+  font: inherit;
+}
+.sidebar :is(input, select) {
+  padding: 12px;
+  border: 1px solid #c3cecb;
+  border-radius: 9px;
+  width: 100%;
+  margin: 6px 0 18px;
+  color: inherit;
+  background: #fff;
+}
+.sidebar select {
+  margin: 12px 0 0;
+}
+.sidebar button {
+  cursor: pointer;
+  background: var(--color-primary);
+  color: white;
+  font-weight: 600;
+  padding: 13px 16px;
+  border: none;
+  border-radius: 10px;
+  width: 100%;
+}
+.sidebar button:hover {
+  background: #004e40;
+}
+.sidebar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.sidebar .link,
+.sidebar .link:hover {
+  background: none;
+  color: var(--color-primary);
+  font-size: 14px;
+  padding: 12px 0;
+  width: auto;
+}
+.sidebar .link:hover {
+  text-decoration: underline;
+}
+.sidebar [role='alert'] {
+  color: var(--color-error);
+}
+@media (max-width: 750px) {
+  .sidebar {
+    padding: 12px 20px;
+  }
+  .sidebar h1 {
+    margin-top: 15px;
+  }
+}

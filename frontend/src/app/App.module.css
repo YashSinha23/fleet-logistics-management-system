@@ -1,0 +1,11 @@
+.content {
+  display: grid;
+  grid-template-columns: clamp(345px, 31vw, 450px) 1fr;
+  min-height: calc(100dvh - 68px);
+}
+@media (max-width: 750px) {
+  .content {
+    display: flex;
+    flex-direction: column;
+  }
+}

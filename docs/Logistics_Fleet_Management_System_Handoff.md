@@ -1,7 +1,7 @@
 # Logistics & Fleet Management System — Project Handoff
 
 **Last updated:** 2026-12-26 (Asia/Calcutta)
-**Status:** Stage 5 Part 8 passed locally. Its root Maven and CI confirmation is unrecorded. The user confirmed Stage 6 Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. Part 7 passed targeted tests and live verification. Root Maven and CI remain pending.
+**Status:** Stage 5 Part 8 passed locally. Its root Maven and CI confirmation is unrecorded. The user confirmed Stage 6 Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. The user confirmed Part 7 Maven passed (5e9d962) with CI processing. Part 8A passed local frontend checks.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
 ## 1. How to use this handoff
@@ -202,7 +202,7 @@ The roadmap separates verified work from planned milestones. The new Stage 6 mov
 
 ### Stage 6 — Realistic fleet simulation and live driver discovery
 
-The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. Part 7 passed targeted tests and live verification. Root Maven and CI remain pending. Ask before any frontend edits, including Part 8.
+The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. The user confirmed Part 7 Maven passed (5e9d962) with CI processing. Part 8A passed local frontend checks. Ask before further frontend edits.
 
 | Part | Deliverable and acceptance check |
 |---|---|
@@ -213,7 +213,7 @@ The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirm
 | 5 | Interrupt GPS independently of motion. Target about 5% interrupted for 2–5 real minutes. Retain last reported map position during loss, preserve 30 s active-trip alerts, 90 s Fleet cutoff and automatic recovery. |
 | 6 | Fleet owns H3 indexing and authenticated candidate discovery. Resolution 8 verified locally against 7, 9 and the full scan including boundaries. Keep exact 5 km, freshness, availability and distance ranking. Return anonymous markers only for the owner's pending order. |
 | 7 | Locally verified. Persist one random 5–15 real-second deadline per order. Keep PENDING, allow cancellation, recheck the shared candidate query at expiry and atomically reserve the closest eligible driver. Retry if none qualify. No consumer sleeps or early reservation. |
-| 8 | After explicit frontend approval, refresh nearby moving candidates every 2–3 s during search. On assignment show only the selected vehicle and route. Respect GPS loss. |
+| 8 | 8A page extraction and CSS Modules verified locally. After further frontend approval, refresh nearby moving candidates every 2–3 s during search. On assignment show only the selected vehicle and route. Respect GPS loss. |
 | 9 | Persist driver activity, journey progress, waits and GPS state. Reconcile with Fleet and Tracking on restart without duplicate milestones. |
 | 10 | Create ten orders in two seconds. With enough candidates, verify ten independent windows, distinct simultaneous claims, 20 notices and ten summaries. Exercise stale GPS and restarts. Measure resource use, routing load, Kafka lag and search latency. |
 
@@ -236,7 +236,34 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Next — confirm Part 6 CI and Part 7 Maven and CI. Ask for frontend approval before Stage 6 Part 8, the moving candidate map.** Ask before frontend edits. Schedule the admin-only fleet map directly after Stage 6. Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+**Next — confirm outstanding CI results and ask for approval before Stage 6 Part 8B (feature APIs and hooks).** Schedule the admin-only fleet map directly after Stage 6. Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+
+### Stage 6 Part 8A — React pages and CSS Modules
+
+The approved scope was a JavaScript/JSX refactor preserving the minimal design, desktop sidebar, map and mobile layout. No new URLs, routing library, frontend dependencies or backend changes. The same login form toggles registration and retains typed credentials. Customer-visible behaviour remains as in Part 7.
+
+| Path under frontend/src | Responsibility |
+| --- | --- |
+| main.jsx → app/App.jsx | Mount React, load the base styles, hold the in-memory token and choose the page. |
+| pages/Login/Login.jsx | Login and registration modes. Successful authentication hands the token to App. |
+| pages/CustomerDashboard/CustomerDashboard.jsx | Order list, pagination, selection, sample creation, tracking polling and sign-out. |
+| components/layout/Header and Sidebar | Shared header, sidebar, controls and link-style buttons. |
+| components/map/FleetMap | Leaflet map, markers, legend and route animation. Pass order and trip from the dashboard. Login uses the same map without a selected order. |
+| utils/map | Original streets.js, route.js and route.test.js, moved together. |
+| services/apiClient.js | Existing shared fetch helper moved out of main.jsx so both pages can import it. Request paths, timeouts and errors are unchanged. |
+
+Each styled page and component imports its colocated Name.module.css. FleetMap passes generated module class names into Leaflet's divIcon. Global application CSS is limited to box sizing, body defaults and shared colors in styles/global.css and styles/variables.css. Leaflet retains its vendor stylesheet. Keep new page-specific selectors inside the matching module.
+
+**Local evidence.** Both route tests and the production Vite build passed. A temporary Playwright harness compared the old and new production builds in headless Chrome at 1440×900 and 390×844. All 12 screenshot pairs matched pixel for pixel across login, login error, registration, empty dashboard, pending order and assigned trip. Sign-out and repeat login also worked. This comparison used deterministic API fixtures, blank tile responses and reduced motion. It did not exercise live services, street rendering or animation timing.
+
+**Repeat the checks**
+
+1. In the IntelliJ terminal from the repository root run `cd frontend`, then `npm ci` on a fresh checkout, `npm test` and `npm run build`. Expect two passing route tests and a successful production bundle.
+2. For a live manual check, start the usual local Map stack including OSRM and Gateway. Run `npm run dev` from frontend and open Vite's printed URL. Compare at desktop and mobile widths. The sidebar stays left on desktop and below the map at 750 px or narrower.
+3. Toggle registration and back, check an incorrect password, then sign in. Verify order selection, pagination when available, sample creation, pending status, assigned driver, route colors and legend. Sign out and confirm the login form returns.
+4. Stop Vite with Ctrl+C. Root Maven and GitHub push remain with the user.
+
+**Next.** Approval covered 8A only. Ask before 8B (feature APIs and hooks), then plan 8C (map layers), 8D (candidate polling and markers), 8E (search transitions and errors) and 8F (responsive regression checks). Candidate markers are still pending.
 
 ### Stage 6 Part 7 — Timed driver search
 
@@ -781,4 +808,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed locally and awaits Maven and CI. Parts 8–10 and Stages 7–15 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. Part 8A passed local frontend checks. Parts 8B–8F, 9–10 and Stages 7–15 are pending.
