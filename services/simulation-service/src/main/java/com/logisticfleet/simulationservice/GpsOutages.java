@@ -42,6 +42,31 @@ final class GpsOutages {
         this.random = new SplittableRandom(seed);
     }
 
+    record State(long warmupRemaining, Map<UUID, Long> offline, Map<UUID, Long> protectedDrivers) {}
+
+    synchronized State snapshot(long now) {
+        return new State(started == null ? warmup : Math.max(0, warmup - (now - started)),
+                remaining(offlineUntil, now), remaining(protectedUntil, now));
+    }
+
+    private static Map<UUID, Long> remaining(Map<UUID, Long> deadlines, long now) {
+        var result = new HashMap<UUID, Long>();
+        deadlines.forEach((id, end) -> result.put(id, Math.max(0, end - now)));
+        return result;
+    }
+
+    synchronized void restore(State state, Set<UUID> drivers, long now, long downtime) {
+        if (percent == 0) return;
+        started = now - warmup + Math.max(0, state.warmupRemaining - downtime);
+        state.offline.forEach((id, left) -> {
+            // Leave expired entries for rotate() so they receive the normal recovery grace period.
+            if (drivers.contains(id)) offlineUntil.put(id, now + Math.max(0, left - downtime));
+        });
+        state.protectedDrivers.forEach((id, left) -> {
+            if (drivers.contains(id) && left > downtime) protectedUntil.put(id, now + left - downtime);
+        });
+    }
+
     synchronized boolean online(UUID driver) {
         return !offlineUntil.containsKey(driver);
     }

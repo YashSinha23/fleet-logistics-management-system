@@ -47,6 +47,27 @@ final class RoamingDriver {
         nextReport = now;
     }
 
+    record State(Point position, Activity activity, OsrmClient.Leg leg, double elapsedSeconds,
+                 long waitRemaining, long routeDelay, boolean claimed) {}
+
+    State snapshot(long now, double speed) {
+        return new State(position, activity, path == null ? null : path.leg,
+                path == null ? 0 : (now - started) / 1e9 * speed,
+                Math.max(0, waitingUntil - now), Math.max(0, nextRequest - now), claimed);
+    }
+
+    void restore(State state, long now, double speed, long downtime) {
+        position = state.position;
+        // A break request may have succeeded without a response. The new Fleet roster decides.
+        activity = state.activity == Activity.BREAK_REQUESTED ? Activity.ROAMING : state.activity;
+        waitingUntil = now + Math.max(0, state.waitRemaining - downtime);
+        nextRequest = now + Math.max(0, state.routeDelay - downtime);
+        if (state.leg != null) {
+            path = new RoadPath(state.leg);
+            started = now - (long) (state.elapsedSeconds / speed * 1e9);
+        }
+    }
+
     void reportOnNextTick(long now) {
         nextReport = now;
     }

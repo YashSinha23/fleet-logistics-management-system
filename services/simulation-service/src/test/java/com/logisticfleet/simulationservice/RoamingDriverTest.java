@@ -30,6 +30,29 @@ class RoamingDriverTest {
     }
 
     @Test
+    void resumesCachedGeometryWithoutCountingDowntimeAsMovement() {
+        tick(15, true, Runnable::run);
+        tick(20, true, Runnable::run);
+        var at = tick(25, true, Runnable::run);
+        var copy = new RoamingDriver(new UUID(1,2), start, 42, 100 * SECOND, () -> false, () -> 0);
+        copy.restore(driver.snapshot(25 * SECOND, 1), 100 * SECOND, 1, 75 * SECOND);
+        assertEquals(at, copy.tick(100 * SECOND, 100 * SECOND, true, false, 1, 30, Runnable::run, (a,b) -> fail()));
+        assertEquals(40.755, copy.tick(105 * SECOND, 105 * SECOND, true, false, 1, 30,
+                Runnable::run, (a,b) -> fail()).latitude(), 1e-8);
+    }
+
+    @Test
+    void waitingUsesOnlyTheRemainingRealTime() {
+        var state = new RoamingDriver.State(end, RoamingDriver.Activity.WAITING, null, 0, 20 * SECOND, 0, false);
+        driver.restore(state, 0, 1, 15 * SECOND);
+        assertEquals(end, tick(0, true, Runnable::run));
+        tick(4, true, Runnable::run);
+        assertEquals(RoamingDriver.Activity.WAITING, driver.activity());
+        tick(5, true, Runnable::run);
+        assertEquals(RoamingDriver.Activity.ROAMING, driver.activity());
+    }
+
+    @Test
     void oneCachedLegMovesAtRealSpeedAndQueuesTheNextAtArrival() {
         assertEquals(start, tick(0, true, Runnable::run));
         tick(15, true, Runnable::run);

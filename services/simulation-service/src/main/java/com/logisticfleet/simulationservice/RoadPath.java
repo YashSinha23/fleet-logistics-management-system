@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 
 final class RoadPath {
+    final OsrmClient.Leg leg;
     private final List<Point> points;
     private final double[] meters;
     private final double seconds;
@@ -13,6 +14,7 @@ final class RoadPath {
     }
 
     RoadPath(OsrmClient.Leg leg, int delaySeconds) {
+        this.leg = leg;
         points = leg.geometry();
         seconds = leg.durationSeconds() + delaySeconds;
         meters = new double[points.size()];

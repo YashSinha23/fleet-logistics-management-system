@@ -35,7 +35,7 @@ if ($CheckBehaviour) {
     } 90 | Out-Null
     Write-Host 'PASS: Fleet automatically restored eligibility after the break.'
 }
-if (-not $CheckGps) {
+if (-not $CheckGps -and -not $CheckRestart) {
     Stop-App 'tracking-service'
     Copy-Item "$logDir/tracking-service.log" "$logDir/tracking-before-stop.log"
 }
@@ -43,7 +43,9 @@ if (-not $CheckGps) {
 $pickup = @{ address = 'Midtown'; latitude = 40.758; longitude = -73.98 }
 $orderId = New-PendingOrder
 $mapPath = "/api/v1/tracking/$orderId"
-if ($CheckGps) {
+if ($CheckRestart) {
+    . (Join-Path $root 'infra/stage6-e2e/restart.ps1')
+} elseif ($CheckGps) {
     . (Join-Path $PSScriptRoot 'gps.ps1')
 } else {
     Write-Host "Tracking stopped. Waiting for pickup on the live map for $orderId."
@@ -126,5 +128,13 @@ WHERE m.order_id='$orderId' AND m.milestone='DeliveryReached' AND r.recorded_at 
         $later.trip.position.latitude -eq $final.trip.position.latitude -and
         $later.trip.position.longitude -eq $final.trip.position.longitude) 'Completed map followed the roaming driver.'
     Write-Host 'PASS: driver resumed roaming and the completed map stayed at delivery.'
+}
+if ($CheckRestart) {
+    Restart-Simulation
+    Wait-For 'the completed map to survive another restart' {
+        (Invoke-Api GET $mapPath 200).trip.progress -eq 2
+    } 120 | Out-Null
+    Assert-Condition ((Read-Database tracking_db "SELECT count(*) FROM trip_milestones WHERE order_id='$orderId'") -eq '2') 'Duplicate milestones after second restart.'
+    Write-Host 'PASS: completed map restored after second restart.'
 }
 Write-Host 'Stage 5 trip checks passed.'

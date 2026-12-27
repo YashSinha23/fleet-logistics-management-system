@@ -20,6 +20,9 @@ import java.util.concurrent.*;
 @Profile("trip-workers")
 class RoamingFleet {
     private static final Logger log = LoggerFactory.getLogger(RoamingFleet.class);
+    private static final String FILE = "roaming-v1.json";
+    record State(long savedAt, Map<UUID, RoamingDriver.State> drivers, GpsOutages.State gps) {}
+    private final SimulationStore store;
     private final FleetCatalog catalog;
     private final OsrmClient roads;
     private final DriverReports reports;
@@ -37,9 +40,10 @@ class RoamingFleet {
     private volatile Roster roster;
 
     RoamingFleet(FleetCatalog catalog, OsrmClient roads, DriverReports reports, SimulationRules rules, GpsOutages gps,
-                 @Value("${simulation.roaming-speed}") double speed) {
+                 SimulationStore store, @Value("${simulation.roaming-speed}") double speed) {
         if (!Double.isFinite(speed) || speed <= 0 || speed > 100)
             throw new IllegalArgumentException("simulation.roaming-speed must be positive and at most 100");
+        this.store = store;
         this.catalog = catalog;
         this.roads = roads;
         this.reports = reports;
@@ -50,19 +54,31 @@ class RoamingFleet {
 
     @PostConstruct
     void initialize() {
+        State saved = store.read(FILE, State.class);
+        long now = System.nanoTime();
+        long downtime = saved == null ? 0 : TimeUnit.MILLISECONDS.toNanos(
+                Math.max(0, System.currentTimeMillis() - saved.savedAt));
         for (var driver : catalog.drivers().values()) {
             try {
-                Point point = roads.snap(driver.location()).location();
                 UUID id = driver.driverId();
+                var state = saved == null ? null : saved.drivers.get(id);
+                Point point = state == null ? roads.snap(driver.location()).location() : driver.location();
                 var choices = new SplittableRandom(rules.seed() ^ id.getMostSignificantBits());
-                drivers.put(id, new RoamingDriver(id, point, rules.seed(), System.nanoTime(),
-                        () -> catalog.requestBreak(id), () -> choices.nextInt(100)));
+                var vehicle = new RoamingDriver(id, point, rules.seed(), now,
+                        () -> catalog.requestBreak(id), () -> choices.nextInt(100));
+                if (state != null && !state.claimed()) vehicle.restore(state, now, speed, downtime);
+                drivers.put(id, vehicle);
             } catch (ResponseStatusException ex) {
                 if (ex.getStatusCode().value() != 422) throw ex;
                 log.warn("Skipping unsnappable simulated driver {}", driver.driverId());
             }
         }
         if (drivers.isEmpty()) throw new IllegalStateException("No road positions available");
+        if (saved != null) gps.restore(saved.gps, drivers.keySet(), now, downtime);
+    }
+
+    // Restore trip ownership before any roaming reports can escape.
+    void start() {
         roster = new Roster(System.nanoTime(), catalog.drivers());
         clock.scheduleWithFixedDelay(this::refresh, 0, rules.tickSeconds(), TimeUnit.SECONDS);
         clock.scheduleAtFixedRate(this::move, 0, rules.tickSeconds(), TimeUnit.SECONDS);
@@ -78,6 +94,22 @@ class RoamingFleet {
     }
 
     private void move() {
+        try {
+            advance();
+            checkpoint();
+        } catch (RuntimeException failure) {
+            log.error("Roaming checkpoint failed, retrying next tick", failure);
+        }
+    }
+
+    synchronized void checkpoint() {
+        long now = System.nanoTime();
+        var rows = new HashMap<UUID, RoamingDriver.State>();
+        drivers.forEach((id, driver) -> rows.put(id, driver.snapshot(now, speed)));
+        store.save(FILE, new State(System.currentTimeMillis(), rows, gps.snapshot(now)));
+    }
+
+    private void advance() {
         var snapshot = roster;
         var recovered = gps.rotate(drivers.keySet(), System.nanoTime());
         for (var entry : drivers.entrySet()) {
@@ -138,5 +170,6 @@ class RoamingFleet {
         clock.shutdownNow();
         routes.shutdownNow();
         publisher.shutdownNow();
+        checkpoint();
     }
 }

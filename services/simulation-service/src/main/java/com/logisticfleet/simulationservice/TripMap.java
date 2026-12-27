@@ -30,6 +30,18 @@ class TripMap {
         }
     }
 
+    synchronized void restore(UUID order, Snapshot snapshot) {
+        if (snapshot != null) active.put(order, snapshot);
+    }
+
+    synchronized Map<UUID, Snapshot> history() {
+        return new LinkedHashMap<>(completed);
+    }
+
+    synchronized void restoreHistory(Map<UUID, Snapshot> history) {
+        completed.putAll(history);
+    }
+
     synchronized Snapshot find(UUID order) {
         return active.getOrDefault(order, completed.get(order));
     }

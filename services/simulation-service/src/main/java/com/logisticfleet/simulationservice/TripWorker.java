@@ -1,5 +1,6 @@
 package com.logisticfleet.simulationservice;
 
+import jakarta.annotation.PostConstruct;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,6 +24,9 @@ import static com.logisticfleet.events.FleetEvents.*;
 @Profile("trip-workers")
 class TripWorker {
     private static final Logger log = LoggerFactory.getLogger(TripWorker.class);
+    private static final String FILE = "trips-v1.json";
+    private final SimulationStore store;
+    private final TrackingReceipts receipts;
     private final SimulationRules rules;
     private final TripMap map;
     private final FleetCatalog catalog;
@@ -37,7 +41,9 @@ class TripWorker {
 
     TripWorker(TripMap map, FleetCatalog catalog, OsrmClient roads, JsonMapper json,
                KafkaTemplate<String, String> kafka, SimulationRules rules, RoamingFleet roaming,
-               DriverReports reports, GpsOutages gps) {
+               DriverReports reports, GpsOutages gps, SimulationStore store, TrackingReceipts receipts) {
+        this.store = store;
+        this.receipts = receipts;
         this.gps = gps;
         this.roaming = roaming;
         this.reports = reports;
@@ -47,6 +53,54 @@ class TripWorker {
         this.roads = roads;
         this.json = json;
         this.kafka = kafka;
+    }
+
+    record State(List<Journey> trips, Set<UUID> finished, Map<UUID, TripMap.Snapshot> history) {}
+    record Journey(DriverAssigned event, OsrmClient.Plan plan, TripTiming timing,
+                   UUID pickupId, UUID deliveryId, UUID tripId, Point last, double progress,
+                   boolean pickedUp, boolean delivered, double elapsed, double legElapsed,
+                   List<String> pending, TripMap.Snapshot visible) {}
+
+    @PostConstruct
+    void restore() {
+        State saved = store.read(FILE, State.class);
+        if (saved != null) {
+            var active = catalog.activeAssignments();
+            map.restoreHistory(saved.history);
+            finished.addAll(saved.finished);
+            finished.retainAll(active.values());
+            for (Journey row : saved.trips) {
+                var event = row.event;
+                UUID id = event.assignmentId();
+                if (!id.equals(active.get(event.driverId()))) {
+                    // A completed claim may have been released between publication and our last save.
+                    if (row.delivered && row.visible != null && row.visible.progress() == 2) {
+                        map.restore(event.orderId(), row.visible);
+                        map.remove(event.orderId(), true);
+                    }
+                    continue;
+                }
+                Trip trip = new Trip(row, rules);
+                var accepted = receipts.accepted(id);
+                trip.pending.removeIf(payload -> accepted.contains(
+                        UUID.fromString(json.readTree(payload).path("eventId").asString())));
+                roaming.claim(event.driverId());
+                map.restore(event.orderId(), row.visible);
+                trips.put(event.driverId(), trip);
+                log.info("Resumed assignment {} at progress {} with {} accepted milestones",
+                        id, trip.progress, accepted.size());
+            }
+            checkpoint();
+        }
+        roaming.start();
+    }
+
+    private void checkpoint() {
+        var journeys = trips.values().stream().map(trip -> new Journey(trip.event, trip.plan, trip.timing,
+                trip.pickupId, trip.deliveryId, trip.tripId, trip.last, trip.progress,
+                trip.pickedUp, trip.delivered, trip.elapsed, trip.legElapsed,
+                List.copyOf(trip.pending), map.find(trip.event.orderId()))).toList();
+        store.save(FILE, new State(journeys, Set.copyOf(finished), map.history()));
     }
 
     @KafkaListener(topics = FLEET_TOPIC, groupId = "simulation-trips-v1")
@@ -70,7 +124,10 @@ class TripWorker {
         try {
             route = roads.route(start, point(e.pickup()), point(e.delivery()));
             trips.put(e.driverId(), new Trip(e, route, rules));
+            // The Kafka listener cannot commit the assignment offset before durable ownership.
+            checkpoint();
         } catch (RuntimeException failure) {
+            trips.remove(e.driverId());
             roaming.release(e.driverId(), start, false);
             throw failure;
         }
@@ -85,6 +142,7 @@ class TripWorker {
     @Scheduled(fixedRateString = "${simulation.tick-seconds}", timeUnit = TimeUnit.SECONDS)
     public synchronized void tick() {
         var active = catalog.activeAssignments();
+        boolean changed = finished.retainAll(active.values()) || !trips.isEmpty();
         long now = System.nanoTime();
         var iterator = trips.values().iterator();
         while (iterator.hasNext()) {
@@ -107,6 +165,7 @@ class TripWorker {
                 log.warn("Retrying simulated assignment {} on next tick", trip.event.assignmentId(), ex);
             }
         }
+        if (changed) checkpoint();
     }
 
     private boolean advance(Trip trip, long now) {
@@ -120,11 +179,13 @@ class TripWorker {
         // Only two milestones can accumulate. Preserve physical arrival times and stable
         // event IDs across an outage or a broker retry. Never replay stale GPS points.
         while (!trip.pending.isEmpty()) {
-            Object arrival = trip.pending.getFirst();
-            kafka.send(SIMULATION_TOPIC, e.orderId().toString(), json.writeValueAsString(arrival))
+            // Persist the exact envelope before sending. A crash before removal reuses its ID.
+            checkpoint();
+            String arrival = trip.pending.getFirst();
+            kafka.send(SIMULATION_TOPIC, e.orderId().toString(), arrival)
                     .orTimeout(10, TimeUnit.SECONDS).join();
             trip.pending.removeFirst();
-            log.info("Reported {} for order {}", arrival instanceof PickupReached ? PICKUP_REACHED : DELIVERY_REACHED,
+            log.info("Reported {} for order {}", json.readTree(arrival).path("eventType").asString(),
                     e.orderId());
         }
         return trip.delivered;
@@ -133,6 +194,8 @@ class TripWorker {
     private void move(Trip trip, long now) {
         var e = trip.event;
         double elapsed = rules.deliverySeconds(now - trip.started);
+        trip.elapsed = rules.deliverySeconds(now - trip.departure);
+        trip.legElapsed = elapsed;
         RoadPath road = trip.pickedUp ? trip.delivery : trip.pickup;
         Point position = road.at(elapsed);
         trip.last = position;
@@ -147,30 +210,57 @@ class TripWorker {
                         trip.timing.measurements(trip.tripId, trip.plan, rules.deliverySeconds(now - trip.departure)))
                 : new PickupReached(trip.pickupId, PICKUP_REACHED, V1, reached, e.orderId(),
                         e.assignmentId(), e.driverId(), reached, lat, lon);
-        trip.pending.addLast(arrival);
+        trip.pending.addLast(json.writeValueAsString(arrival));
         if (trip.pickedUp) {
             trip.delivered = true;
         } else {
             trip.pickedUp = true;
             trip.started = now + rules.realWaitNanos(trip.timing.waitSeconds());
+            trip.legElapsed = -trip.timing.waitSeconds();
         }
     }
 
     private static final class Trip {
         final DriverAssigned event;
         final RoadPath pickup, delivery;
-        final UUID pickupId = UUID.randomUUID(), deliveryId = UUID.randomUUID();
-        final UUID tripId = UUID.randomUUID();
+        final UUID pickupId, deliveryId, tripId;
         final OsrmClient.Plan plan;
         final TripTiming timing;
-        final long departure = System.nanoTime();
-        long started = departure;
+        final long departure;
+        long started;
+        double elapsed, legElapsed;
         Point last;
-        final Deque<Object> pending = new ArrayDeque<>(2);
+        final Deque<String> pending = new ArrayDeque<>(2);
         double progress;
         boolean pickedUp, delivered;
 
+        Trip(Journey row, SimulationRules rules) {
+            event = row.event;
+            plan = row.plan;
+            timing = row.timing;
+            pickupId = row.pickupId;
+            deliveryId = row.deliveryId;
+            tripId = row.tripId;
+            pickup = new RoadPath(plan.toPickup(), timing.pickupDelaySeconds());
+            delivery = new RoadPath(plan.toDelivery(), timing.deliveryDelaySeconds());
+            last = row.last;
+            progress = row.progress;
+            pickedUp = row.pickedUp;
+            delivered = row.delivered;
+            pending.addAll(row.pending);
+            // Rebase simulated seconds, never the previous process's nanoTime epoch.
+            elapsed = row.elapsed;
+            legElapsed = row.legElapsed;
+            long now = System.nanoTime();
+            departure = now - Math.round(elapsed * 1e9 / rules.deliverySpeed());
+            started = now - Math.round(legElapsed * 1e9 / rules.deliverySpeed());
+        }
+
         Trip(DriverAssigned event, OsrmClient.Plan route, SimulationRules rules) {
+            departure = started = System.nanoTime();
+            pickupId = UUID.randomUUID();
+            deliveryId = UUID.randomUUID();
+            tripId = UUID.randomUUID();
             this.event = event;
             plan = route;
             last = route.driverStart().location();

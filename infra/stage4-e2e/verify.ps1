@@ -1,4 +1,8 @@
-param([string] $JavaExe, [switch] $Stage5, [switch] $CheckRoaming, [switch] $CheckBehaviour, [switch] $CheckGps, [switch] $CheckCandidates, [switch] $CheckSearch)
+param([string] $JavaExe, [switch] $Stage5, [switch] $CheckRoaming, [switch] $CheckBehaviour, [switch] $CheckGps, [switch] $CheckCandidates, [switch] $CheckSearch, [switch] $CheckRestart)
+if ($CheckRestart) {
+    if ($CheckGps -or $CheckRoaming -or $CheckBehaviour) { throw 'Run -CheckRestart separately.' }
+    $Stage5 = $true
+}
 if ($CheckGps -and ($CheckRoaming -or $CheckBehaviour)) { throw 'Run the GPS outage scenario separately.' }
 if ($CheckGps) { $Stage5 = $true }
 if ($CheckBehaviour) { $CheckRoaming = $true }
@@ -242,6 +246,7 @@ if ($Stage5) {
         TRACKING_DB_URL = 'jdbc:postgresql://127.0.0.1:15433/tracking_db'
         TRACKING_DB_USER = 'tracking_app'
         TRACKING_SERVICE_KEY = [guid]::NewGuid().ToString('N')
+        SIMULATION_STATE_DIR = Join-Path $logDir 'simulation-state'
         SIMULATION_CATALOG_KEY = [guid]::NewGuid().ToString('N')
         FLEET_SERVICE_URL = 'http://127.0.0.1:18082'
         TRACKING_SERVICE_URL = 'http://127.0.0.1:18084'
@@ -264,6 +269,12 @@ if ($Stage5) { $orderProfiles += ',trip-workers' }
 if ($CheckBehaviour) { $testEnv.SIMULATION_ROAMINGSPEED = "20" }
 # Keep unrelated regression scenarios independent of random GPS interruptions.
 if ($Stage5) { $testEnv.SIMULATION_GPS_PERCENT = '0' }
+if ($CheckRestart) {
+    $testEnv.SIMULATION_TICKSECONDS = '2'
+    $testEnv.SIMULATION_DELIVERYSPEED = '20'
+    $testEnv.SIMULATION_MINWAITSECONDS = '500'
+    $testEnv.SIMULATION_MAXWAITSECONDS = '500'
+}
 if ($CheckGps) {
     $testEnv.SIMULATION_GPS_PERCENT = '100'
     $testEnv.SIMULATION_GPS_WARMUPSECONDS = '40'

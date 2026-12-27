@@ -19,6 +19,21 @@ class GpsOutagesTest {
     }
 
     @Test
+    void interruptionAndReconnectGraceSurviveProcessClockChange() {
+        var gps = new GpsOutages(42, 100, 120, 120, 0);
+        gps.rotate(drivers, 0);
+        var resumed = new GpsOutages(42, 100, 120, 120, 0);
+        resumed.restore(gps.snapshot(40 * SECOND), drivers, 0, 60 * SECOND);
+        assertEquals(drivers, offline(resumed));
+        assertTrue(resumed.rotate(drivers, 19 * SECOND).isEmpty());
+        assertEquals(drivers, resumed.rotate(drivers, 20 * SECOND));
+        var again = new GpsOutages(42, 100, 120, 120, 0);
+        again.restore(resumed.snapshot(20 * SECOND), drivers, 0, 10 * SECOND);
+        again.rotate(drivers, 49 * SECOND);
+        assertTrue(offline(again).isEmpty());
+    }
+
+    @Test
     void rotatesExactlyFiveWithRealTimeDeadlinesAndReproducibleSelection() {
         var gps = new GpsOutages(42, 5, 120, 300, 30);
         gps.rotate(drivers, 0);
