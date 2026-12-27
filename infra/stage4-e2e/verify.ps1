@@ -1,4 +1,4 @@
-param([string] $JavaExe, [switch] $Stage5, [switch] $CheckRoaming, [switch] $CheckBehaviour, [switch] $CheckGps, [switch] $CheckCandidates, [switch] $CheckSearch, [switch] $CheckRestart, [switch] $CheckBurst)
+param([string] $JavaExe, [switch] $Stage5, [switch] $CheckRoaming, [switch] $CheckBehaviour, [switch] $CheckGps, [switch] $CheckCandidates, [switch] $CheckSearch, [switch] $CheckRestart, [switch] $CheckBurst, [switch] $CheckAdmin)
 if ($CheckBurst) {
     if ($CheckRestart -or $CheckGps -or $CheckRoaming -or $CheckBehaviour) { throw 'Run -CheckBurst separately.' }
     $Stage5 = $true
@@ -15,7 +15,8 @@ if ($CheckRoaming) { $Stage5 = $true }
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $runId = [guid]::NewGuid().ToString('N').Substring(0, 10)
-$stage = if ($Stage5) { "stage5" } else { "stage4" }
+if ($CheckAdmin -and ($Stage5 -or $CheckCandidates -or $CheckSearch)) { throw 'Run -CheckAdmin separately.' }
+$stage = if ($CheckAdmin) { "stage6a" } elseif ($Stage5) { "stage5" } else { "stage4" }
 $project = "fleet-$stage-$runId"
 $logDir = Join-Path $root "target/$stage-e2e/$runId"
 $services = @{}
@@ -48,6 +49,7 @@ if ($Stage5) {
 if ($PSVersionTable.PSEdition -eq 'Desktop') {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
 }
+if ($CheckAdmin) { $mainClasses.Remove('order-service') }
 foreach ($name in $mainClasses.Keys) {
     $jar = Join-Path $root "services/$name/target/$name-$version.jar"
     if (-not (Test-Path -LiteralPath $jar -PathType Leaf)) {
@@ -296,6 +298,7 @@ if ($CheckGps) {
     $testEnv.SIMULATION_MAXPICKUPDELAYSECONDS = '0'
     $testEnv.SIMULATION_MAXDELIVERYDELAYSECONDS = '0'
 }
+if ($CheckAdmin) { $testEnv.FLEET_SERVICE_URL = 'http://127.0.0.1:18082' }
 $savedEnv = @{}
 foreach ($name in $testEnv.Keys) {
     $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name)
@@ -304,6 +307,10 @@ foreach ($name in $testEnv.Keys) {
 
 try {
     Write-Host "Starting disposable Compose project $project. App logs are in $logDir."
+    if ($CheckAdmin) {
+        . (Join-Path $root 'infra/stage6-e2e/admin-access.ps1')
+        return
+    }
     Invoke-Compose -Arguments @('up', '-d', '--wait', '--wait-timeout', '120', 'postgres', 'kafka') | Out-Null
     Start-App 'auth-service' 18081 'e2e' @('--auth.jwt.issuer=http://localhost:18081')
     Start-App 'order-service' 18080 $orderProfiles @('--spring.kafka.admin.fail-fast=true')

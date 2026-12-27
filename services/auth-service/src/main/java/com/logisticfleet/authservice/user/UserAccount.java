@@ -50,6 +50,12 @@ public class UserAccount {
         this.updatedAt = this.createdAt;
     }
 
+    static UserAccount localAdmin(String email, String passwordHash) {
+        UserAccount account = new UserAccount(email, passwordHash);
+        account.role = Role.ADMIN;
+        return account;
+    }
+
     public UUID getId() {
         return id;
     }

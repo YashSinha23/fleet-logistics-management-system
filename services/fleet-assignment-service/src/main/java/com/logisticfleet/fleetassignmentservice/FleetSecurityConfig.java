@@ -46,6 +46,7 @@ public class FleetSecurityConfig {
                 )
 
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/fleet/access").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/orders/{orderId}/driver-candidates").hasRole("CUSTOMER")
 
                         .dispatcherTypeMatchers(

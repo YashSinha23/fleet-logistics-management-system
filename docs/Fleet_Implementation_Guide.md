@@ -637,7 +637,7 @@ $env:FLEET_E2E_KAFKA_PORT = '29093'
 
 ### Stage 6 — Realistic fleet simulation and live driver discovery
 
-The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. The user confirmed Part 7 Maven passed (5e9d962) with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test. Its root Maven and GitHub checks remain with the user. Ask before further frontend edits.
+The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. The user confirmed Part 7 Maven passed (5e9d962) with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. Ask before further frontend edits.
 
 | Part | Deliverable and acceptance check |
 |---|---|
@@ -652,7 +652,56 @@ The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirm
 | 9 | Locally verified. Simulation checkpoints movement, waits, GPS and pending arrivals. Restart reconciles Fleet claims and Tracking receipts. |
 | 10 | Locally verified with `-CheckBurst`. Ten orders within two seconds, ten concurrent claims, stale GPS exclusion, restart, 20 notices and ten summaries. Recorded memory, OSRM traffic, Kafka lag and search latency. |
 
-**Immediately after Stage 6, before Stage 7 — Admin-only fleet map (planned).** The user wants a signed-in ADMIN to see the entire fleet together on a live map, including assigned, waiting, repositioning, on-break and stale vehicles. Distinguish stale last-known points and list drivers without usable positions. Use the authenticated Gateway and backend ADMIN authorization. Never expose internal service keys to the browser. Verify anonymous access returns 401 and CUSTOMER and DISPATCHER return 403 even via direct API calls. Keep customer discovery limited to eligible nearby candidates for the customer's pending order. Request explicit frontend approval before editing the UI. Existing stage numbers stay unchanged.
+### Stage 6A — Admin-only live fleet map
+
+The approved plan (1A–5A) keeps the existing sidebar and map layout, uses coloured directional vehicle icons, replaces the sidebar with selected driver details, polls every two seconds and provides read-only monitoring with search, filters, routes and follow mode. Keep GPS health separate from driver activity. Use CSS Modules. Ask and wait for explicit approval before editing any frontend file.
+
+| Part | Work | Status |
+| --- | --- | --- |
+| 1 | Local admin provisioning, authentication and access checks | Locally verified. Root Maven and GitHub checks pending. |
+| 2 | Report waiting and repositioning activity and integrate Fleet state | Next |
+| 3 | Snapshot, statistics and GPS health | Planned |
+| 4 | Selected driver and active trip APIs | Planned |
+| 5 | Role-based navigation and dashboard layout | Requires frontend approval |
+| 6 | Vehicle movement and colours | Requires frontend approval |
+| 7 | Search, filters, selection, routes and follow mode | Requires frontend approval |
+| 8 | Responsive layout, failure recovery, security and performance checks | Planned |
+
+#### Stage 6A Part 1 — Admin access
+
+Auth already stores ADMIN and signs the role into login tokens. Public registration still creates CUSTOMER accounts. The opt-in Auth profile `local-admin` runs LocalAdminProvisioning against the configured Auth database. It normalizes the email, validates registration constraints and hashes the password with the existing encoder. Matching enabled admin credentials are safe to reuse. A different password, disabled account or conflicting role stops setup without overwriting the account. No migration, default password or public promotion API was added.
+
+The browser will eventually send a bearer token to Gateway. Gateway and Fleet independently validate the JWT and require ADMIN for exactly `GET /api/v1/admin/fleet/access`. AdminFleetController returns `{"allowed":true}` with no-store caching. This endpoint exposes no fleet data. Future fleet endpoints must enforce their own permissions at both layers. The login page and customer APIs are unchanged.
+
+**Local verification.** Three LocalAdminProvisioningTests and two GatewaySecurityTests passed with no skips. Isolated run de5826f72a used PostgreSQL, Auth, Gateway and Fleet with signed login tokens. Both access paths returned 401 for missing or invalid credentials, 403 for CUSTOMER, DISPATCHER and an ADMIN POST, and 200 for an ADMIN GET. The same admin logged in again after restarting Auth without the setup profile. Disposable test data was removed. No admin was added to the developer's normal database.
+
+**Repeat the isolated test.** In IntelliJ use JDK 21 and package the services with root Maven clean verify. Start Docker Desktop, keep the existing Auth key pair under infra/keys and leave ports 15433, 18081, 18082 and 18090 free. From the root PowerShell terminal run
+
+```powershell
+.\infra\stage4-e2e\verify.ps1 -CheckAdmin -JavaExe "$HOME/.jdks/openjdk-21.0.2/bin/java.exe"
+```
+
+Adjust JavaExe for your installation. Expect two PASS lines and exit code 0. The launcher runs [admin-access.ps1](../infra/stage6-e2e/admin-access.ps1) in a temporary Compose project. Only the test fixture changes a customer to DISPATCHER, then logs in again for a new token. Logs remain under `target/stage6a-e2e/<run-id>`. Kafka, OSRM, Order, Tracking, Simulation and Vite are unnecessary for this check.
+
+**Optional persistent local admin in IntelliJ**
+
+1. Start local PostgreSQL with `docker compose up -d --wait postgres`. Open Run → Edit Configurations → AuthServiceApplication. Keep the existing database password and signing key paths. Confirm the target is the local auth_db. The profile writes to whichever database Auth uses.
+2. Add `local-admin` to Active profiles for this run only. Under Environment variables set `LOCAL_ADMIN_EMAIL` to an unused local address such as `admin@example.test` and `LOCAL_ADMIN_PASSWORD` to a unique secret of at least 12 characters and at most 72 UTF-8 bytes. Use an unshared configuration. Never commit credentials.
+3. Start Auth. Wait for startup to finish and verify login below. If an existing account conflicts, use a fresh address. Stop Auth, remove the profile and both variables, then restart normally. The account remains in PostgreSQL. Removing the profile does not revoke access.
+4. Start FleetAssignmentServiceApplication and ApiGatewayApplication using their normal database and JWT settings with no worker profiles. Auth, Fleet and Gateway default to ports 8081, 8082 and 8090.
+
+**Postman checks**
+
+1. POST `http://localhost:8090/api/v1/auth/login` with No Auth and Body → raw → JSON. Use local variables for the credentials.
+
+```json
+{"email":"{{adminEmail}}","password":"{{adminPassword}}"}
+```
+
+2. Expect 200 and copy `accessToken` into Authorization → Bearer Token for GET `http://localhost:8090/api/v1/admin/fleet/access`. Expect 200 and `{"allowed":true}`. Repeat on port 8082 to check Fleet directly. Use a fresh login if the token expires.
+3. Repeat both GETs with No Auth and an invalid token for 401, then with customer and dispatcher tokens for 403. Use the isolated test if no dispatcher exists locally. POST to the same path as admin should return 403. A valid admin GET confirms access only. Vehicle data arrives in Part 3.
+
+**Map requirements.** The user wants a signed-in ADMIN to see the entire fleet together on a live map, including assigned, waiting, repositioning, on-break and stale vehicles. Distinguish stale last-known points and list drivers without usable positions. Use the authenticated Gateway and backend ADMIN authorization. Never expose internal service keys to the browser. Verify anonymous access returns 401 and CUSTOMER and DISPATCHER return 403 even via direct API calls. Keep customer discovery limited to eligible nearby candidates for the customer's pending order. Request explicit frontend approval before editing the UI. Existing stage numbers stay unchanged.
 
 The remaining sequence is 7 Redis and resilience → 8 first backend checkpoint → 9 dispatch enhancements → 10 ML ETA and delays → 11 AI operations assistant → 12 Kubernetes and scaling → 13 CI/CD and observability → 14 React showcase → 15 final evidence. The handoff contains the full verification procedure.
 

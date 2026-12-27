@@ -25,6 +25,18 @@ class GatewaySecurityTests {
     private JwtDecoder jwtDecoder;
 
     @Test
+    void adminAccessRejectsAnonymousAndOtherRolesBeforeProxying() throws Exception {
+        String path = "/api/v1/admin/fleet/access";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        for (String role : new String[]{"CUSTOMER", "DISPATCHER", "TRACKING_SERVICE"}) {
+            when(jwtDecoder.decode(role)).thenReturn(Jwt.withTokenValue(role)
+                    .header("alg", "RS256").subject("test-user").claim("role", role).build());
+            mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + role))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
     void authenticatedUserWithoutARoleGetsForbidden() throws Exception {
         String token = "test-token-without-role";
         Jwt decoded = Jwt.withTokenValue(token)
