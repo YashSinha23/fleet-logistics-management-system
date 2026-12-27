@@ -2,6 +2,10 @@
 Start-App 'tracking-service' 18084 'trip-workers'
 Start-App 'simulation-service' 18085 'trip-workers'
 Wait-For 'Tracking startup' { Test-Http 'http://127.0.0.1:18084/actuator/health' } 120 | Out-Null
+if ($CheckBurst) {
+    . (Join-Path $root 'infra/stage6-e2e/burst.ps1')
+    return
+}
 Wait-For 'simulated driver reports' {
     (Read-Database tracking_db 'SELECT count(distinct driver_id) FROM driver_location_reports') -eq '100'
 } 120 | Out-Null

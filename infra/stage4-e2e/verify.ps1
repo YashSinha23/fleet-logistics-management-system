@@ -1,4 +1,8 @@
-param([string] $JavaExe, [switch] $Stage5, [switch] $CheckRoaming, [switch] $CheckBehaviour, [switch] $CheckGps, [switch] $CheckCandidates, [switch] $CheckSearch, [switch] $CheckRestart)
+param([string] $JavaExe, [switch] $Stage5, [switch] $CheckRoaming, [switch] $CheckBehaviour, [switch] $CheckGps, [switch] $CheckCandidates, [switch] $CheckSearch, [switch] $CheckRestart, [switch] $CheckBurst)
+if ($CheckBurst) {
+    if ($CheckRestart -or $CheckGps -or $CheckRoaming -or $CheckBehaviour) { throw 'Run -CheckBurst separately.' }
+    $Stage5 = $true
+}
 if ($CheckRestart) {
     if ($CheckGps -or $CheckRoaming -or $CheckBehaviour) { throw 'Run -CheckRestart separately.' }
     $Stage5 = $true
@@ -269,7 +273,13 @@ if ($Stage5) { $orderProfiles += ',trip-workers' }
 if ($CheckBehaviour) { $testEnv.SIMULATION_ROAMINGSPEED = "20" }
 # Keep unrelated regression scenarios independent of random GPS interruptions.
 if ($Stage5) { $testEnv.SIMULATION_GPS_PERCENT = '0' }
-if ($CheckRestart) {
+if ($CheckBurst) {
+    $testEnv.SIMULATION_GPS_PERCENT = '10'
+    $testEnv.SIMULATION_GPS_WARMUPSECONDS = '0'
+    $testEnv.SIMULATION_GPS_MINSECONDS = '600'
+    $testEnv.SIMULATION_GPS_MAXSECONDS = '600'
+}
+if ($CheckRestart -or $CheckBurst) {
     $testEnv.SIMULATION_TICKSECONDS = '2'
     $testEnv.SIMULATION_DELIVERYSPEED = '20'
     $testEnv.SIMULATION_MINWAITSECONDS = '500'

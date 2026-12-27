@@ -555,7 +555,7 @@ The final command builds the production bundle and runs scripts/search-regressio
 3. Let another search complete. In Network tools inspect driver-candidates, tracking and cancel requests. A discovery 409 is a normal handoff. If a cancellation loses to assignment, check that the actual assigned status appears. Verify the assigned truck and route when available.
 4. Repeat at mobile width. Check that confirmation wraps without horizontal scrolling, zoom out while searching and sign out. The login map should return without a browser error.
 
-Part 9 adds restart recovery. Part 10 covers burst orders and end-to-end verification. Ask before further frontend changes.
+Part 9 adds restart recovery. Part 10 verifies concurrent orders through delivery. Ask before further frontend changes.
 
 ### Stage 6 Part 9 — Simulation restart recovery
 
@@ -597,9 +597,47 @@ The launcher isolates PostgreSQL, Kafka, six Java services and SIMULATION_STATE_
 
 **Limits.** This is local single-instance restart recovery. Use persistent storage on the same machine. Loss of the directory, rolling back to an unrelated snapshot or running replicas with independent state is outside this design. A crash can lose movement since the last checkpoint. The two files are independently atomic. Future random roaming choices can differ after a restart.
 
+### Stage 6 Part 10 — Ten simultaneous orders and restart verification
+
+**What the customer gets.** Ten submissions with identical stops create ten distinct orders. Each search can show the same nearby cars. A car is a candidate until Fleet claims it. Once claimed, that driver cannot serve another simultaneous order. With enough eligible drivers, each customer order gets its own trip, pickup notice and delivery notice. With too few drivers, pending orders can keep retrying beyond the initial search deadline. This change adds a repeatable integration test. Production settings and the frontend stay unchanged.
+
+**How to run from IntelliJ**
+
+1. Open the repository root, select JDK 21 and start Docker Desktop. Use the normal local Auth keys in `infra/keys` and the prepared New York graph. Run Maven **clean verify** at the root to package the six Spring Boot jars. If the jars are already current, reuse them. Maven clean removes previous reports under target.
+2. In the IntelliJ PowerShell terminal run the commands below. Adjust JavaExe for your JDK. OSRM supplies real road geometry. The Kafka port override avoids conflicts with the default test broker. Keep 15433, 29093, 18080–18085 and 18090 free. Leave other E2E runs stopped.
+
+```powershell
+docker compose --profile routing up -d --wait osrm
+$env:FLEET_E2E_KAFKA_PORT = '29093'
+.\infra\stage4-e2e\verify.ps1 -CheckBurst -JavaExe "$HOME/.jdks/openjdk-21.0.2/bin/java.exe"
+```
+
+3. Allow several minutes. The launcher creates disposable PostgreSQL and Kafka instances, runs Auth, Order, Fleet, Gateway, Tracking and Simulation, then registers and logs in a test customer. It uses a private checkpoint directory. No IntelliJ service runs, Vite session or manual Postman calls are needed.
+4. Look for both PASS lines, a JSON report and a successful exit. The launcher removes its private services and volumes even on failure. It leaves OSRM running. Inspect the printed run directory under `target/stage5-e2e` before the next clean. Keep logs and snapshots local because they include IDs and coordinates.
+
+**What the test proves**
+
+| Step | Evidence |
+| --- | --- |
+| GPS outage | Ten of 100 drivers lose GPS for 600 real seconds. The test waits for 90 reporting drivers and ten Fleet fixes older than 90 seconds. It records those IDs before dispatch. |
+| Order creation | Ten concurrent authenticated POSTs to `/api/v1/orders` from Grand Central Terminal to the Empire State Building return ten distinct pending IDs. Both dispatch time and the spread of database creation timestamps must be at most two seconds. Response time is reported separately. |
+| Discovery and claims | One candidate response must show at least ten options. Ten assignments must be active together, all for different drivers and none in the stale set. Each stored deadline must be 5–15 seconds after Fleet received its request. Equal random draws are valid. Scheduler delay can put a claim slightly past its deadline. Early claims fail. |
+| Recovery | The test uses two-second ticks, 20× delivery speed and a 500 simulated-second pickup wait. Once ten trips are saved, it stops only the test Simulation process. On restart it checks each resumed assignment, trip ID, pickup and delivery event IDs and nondecreasing progress. |
+| Delivery | Order reaches DELIVERED ten times and Fleet completes ten assignments. The test reads every customer tracking view at progress 2 and verifies one pickup and one delivery notice per order. Tracking must contain 20 milestones and ten distinct simulated order summaries joined to features and outcomes. |
+
+**Reading the reports.** `claims.txt` contains order, driver, assignment, planned seconds, actual seconds from Fleet receipt to claim and a deadline check. `lag.txt` contains Kafka consumer group offsets by partition. `burst-results.json` reports timings, the candidate sample, combined Java working sets before restart, OSRM route requests and summed numeric Kafka lag. Lag is sampled once while roaming continues and can fluctuate. OSRM logs include roaming and other clients using the same server. Memory is sampled once before restart. These local measurements do not establish production capacity.
+
+**Troubleshooting.** For missing reports check Simulation and Tracking logs, then Fleet GPS timestamps. For a claim timeout inspect Fleet and Order logs and the candidate sample. For recovery compare `simulation-before.log`, `simulation-service.log` and the saved trips. For missing route counts check the root Compose OSRM service and request logging. To isolate a failure use the same launcher with one of `-CheckGps`, `-CheckSearch` or `-CheckRestart` in place of `-CheckBurst`.
+
+**First local run (de671e050b).** All ten responses arrived within 715 ms. The sampled search showed 73 candidates. Planned delays ranged from 5 to 14 seconds, with actual Fleet claim times of 5.108–14.235 seconds. All ten trips resumed and completed. The delivery and data checks finished 83.7 seconds after dispatch started. Combined JVM working sets measured 1,364.7 MiB. OSRM logged 39 route requests and all 18 Kafka partition readings across six groups showed zero lag.
+
+**Final script rerun (94837c5c57).** All checks passed again. Dispatch took 15 ms, the creation span was 4 ms and all responses arrived within 811 ms. The sample showed 73 candidates. Fleet claimed drivers after 6.058–15.121 seconds. The latest claim followed its 15-second deadline by 121 ms. Delivery and data checks finished in 86.0 seconds. The report recorded 1,448.6 MiB across six JVMs and 43 OSRM requests over 89.3 seconds. With roaming still active, the final 18 Kafka readings summed to 77 records behind (66 in tracking-reports-v1 and 11 in order-trip-projection-v1). All customer outcomes were verified. This single sample cannot establish whether lag persisted.
+
+**Interview notes.** [Fleet interview problem log](Fleet_Interview_Problem_Log.md) contains the approved Part 8F Leaflet logout case. For every future interview-worthy problem, explain why it belongs and wait for explicit user approval before adding it.
+
 ### Stage 6 — Realistic fleet simulation and live driver discovery
 
-The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. The user confirmed Part 7 Maven passed (5e9d962) with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed targeted tests and the isolated restart scenario. Root Maven and CI remain pending. Ask before further frontend edits.
+The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. The user confirmed Part 7 Maven passed (5e9d962) with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test. Its root Maven and GitHub checks remain with the user. Ask before further frontend edits.
 
 | Part | Deliverable and acceptance check |
 |---|---|
@@ -612,7 +650,7 @@ The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirm
 | 7 | Locally verified. Persist one random 5–15 real-second deadline per order. Keep PENDING, allow cancellation, recheck the shared candidate query at expiry and atomically reserve the closest eligible driver. Retry if none qualify. No consumer sleeps or early reservation. |
 | 8 | 8A pages and CSS Modules, 8B feature APIs and hooks, and 8C map layers verified locally. 8D refreshes nearby cars two seconds after each search response. 8E cancellation and 8F responsive checks passed locally. On assignment show only the selected vehicle and route. Respect GPS loss. |
 | 9 | Locally verified. Simulation checkpoints movement, waits, GPS and pending arrivals. Restart reconciles Fleet claims and Tracking receipts. |
-| 10 | Create ten orders in two seconds. With enough candidates, verify ten independent windows, distinct simultaneous claims, 20 notices and ten summaries. Exercise stale GPS and restarts. Measure resource use, routing load, Kafka lag and search latency. |
+| 10 | Locally verified with `-CheckBurst`. Ten orders within two seconds, ten concurrent claims, stale GPS exclusion, restart, 20 notices and ten summaries. Recorded memory, OSRM traffic, Kafka lag and search latency. |
 
 **Immediately after Stage 6, before Stage 7 — Admin-only fleet map (planned).** The user wants a signed-in ADMIN to see the entire fleet together on a live map, including assigned, waiting, repositioning, on-break and stale vehicles. Distinguish stale last-known points and list drivers without usable positions. Use the authenticated Gateway and backend ADMIN authorization. Never expose internal service keys to the browser. Verify anonymous access returns 401 and CUSTOMER and DISPATCHER return 403 even via direct API calls. Keep customer discovery limited to eligible nearby candidates for the customer's pending order. Request explicit frontend approval before editing the UI. Existing stage numbers stay unchanged.
 
