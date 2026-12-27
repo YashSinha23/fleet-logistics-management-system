@@ -1,10 +1,29 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { authenticate } from './auth/authApi.js'
-import { listOrders, createOrder } from './orders/orderApi.js'
+import { cancelOrder, listOrders, createOrder } from './orders/orderApi.js'
 import { getDriverCandidates, getTracking } from './tracking/trackingApi.js'
 
 const credentials = { email: 'customer@example.test', password: 'test-only' }
+
+test('cancellation posts only the selected order ID and bearer token', async (t) => {
+  const order = { id: 'abc', status: 'CANCELLED' }
+  const request = t.mock.method(globalThis, 'fetch', async () => Response.json(order))
+  assert.deepEqual(await cancelOrder('token', 'abc'), order)
+  const [url, options] = request.mock.calls[0].arguments
+  assert.equal(url, '/api/v1/orders/abc/cancel')
+  assert.equal(options.headers.Authorization, 'Bearer token')
+  assert.equal(options.method, 'POST')
+  assert.equal(options.body, undefined)
+})
+
+test('a cancellation conflict preserves the order status error', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 409 }))
+  await assert.rejects(cancelOrder('token', 'abc'), {
+    code: 409,
+    message: 'The order status has changed.',
+  })
+})
 
 test('registration precedes sign-in and neither request sends a bearer token', async (t) => {
   const request = t.mock.method(globalThis, 'fetch', async () =>
@@ -54,7 +73,11 @@ test('orders and tracking use the customer session, expected URLs and request bo
 })
 
 test('discovery sends the session and order ID and preserves a closed search', async (t) => {
-  const request = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 409 }))
+  const request = t.mock.method(
+    globalThis,
+    'fetch',
+    async () => new Response(null, { status: 409 }),
+  )
   await assert.rejects(getDriverCandidates('abc', 'order-123'), { code: 409 })
   const [url, options] = request.mock.calls[0].arguments
   assert.equal(url, '/api/v1/orders/order-123/driver-candidates')
@@ -70,6 +93,8 @@ test('order list and tracking requests propagate cancellation', async (t) => {
   const controller = new AbortController()
   controller.abort()
   await assert.rejects(listOrders('abc', 0, controller.signal), { name: 'AbortError' })
-  await assert.rejects(getDriverCandidates('abc', 'order-123', controller.signal), { name: 'AbortError' })
+  await assert.rejects(getDriverCandidates('abc', 'order-123', controller.signal), {
+    name: 'AbortError',
+  })
   await assert.rejects(getTracking('abc', 'order-123', controller.signal), { name: 'AbortError' })
 })

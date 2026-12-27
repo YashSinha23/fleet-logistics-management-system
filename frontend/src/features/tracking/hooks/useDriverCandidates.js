@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { getDriverCandidates } from '../trackingApi.js'
 
-const EMPTY = []
+const EMPTY = { candidates: [], state: 'loading' }
 
-export function useDriverCandidates(token, orderId) {
+export function useDriverCandidates(token, orderId, refreshTracking) {
   const [snapshot, setSnapshot] = useState(null)
 
   useEffect(() => {
@@ -17,12 +17,22 @@ export function useDriverCandidates(token, orderId) {
       try {
         const { candidates } = await getDriverCandidates(token, orderId, signal)
         if (signal.aborted) return
-        setSnapshot({ orderId, candidates })
+        setSnapshot({ orderId, candidates, state: 'ready' })
       } catch (error) {
         if (signal.aborted) return
-        setSnapshot(null)
-        // A claim can close discovery before the next tracking poll sees ASSIGNED.
-        if ([401, 403, 404, 409].includes(error.code)) return
+        if (error.code === 409) {
+          setSnapshot({ orderId, candidates: [], state: 'closed' })
+          refreshTracking()
+          return
+        }
+        const denied = [401, 403, 404].includes(error.code)
+        setSnapshot({
+          orderId,
+          candidates: [],
+          state: denied ? 'denied' : 'error',
+          message: denied ? error.message : 'Nearby drivers unavailable. Retrying…',
+        })
+        if (denied) return
       }
       timer = setTimeout(refresh, 2000)
     }
@@ -32,7 +42,7 @@ export function useDriverCandidates(token, orderId) {
       controller.abort()
       clearTimeout(timer)
     }
-  }, [token, orderId])
+  }, [token, orderId, refreshTracking])
 
-  return orderId && snapshot?.orderId === orderId ? snapshot.candidates : EMPTY
+  return orderId && snapshot?.orderId === orderId ? snapshot : EMPTY
 }

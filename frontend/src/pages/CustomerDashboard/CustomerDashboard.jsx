@@ -1,4 +1,6 @@
 import React from 'react'
+import CancelOrder from '../../features/orders/components/CancelOrder/CancelOrder'
+import { searchMessage } from '../../features/tracking/searchMessage'
 import { useOrders } from '../../features/orders/hooks/useOrders'
 import { useDriverCandidates } from '../../features/tracking/hooks/useDriverCandidates'
 import { useTracking } from '../../features/tracking/hooks/useTracking'
@@ -14,13 +16,34 @@ const labels = {
   CANCELLED: 'Cancelled',
 }
 export default function CustomerDashboard({ token, logout }) {
-  const { orders, id, selectOrder, create, error, busy, firstPage, hasOlder, newer, older } =
-    useOrders(token)
-  const { view, issue } = useTracking(token, id)
-  const order = view?.order ?? orders.find((o) => o.id === id)
+  const {
+    orders,
+    id,
+    selectOrder,
+    create,
+    cancel,
+    cancellation,
+    error,
+    busy,
+    firstPage,
+    hasOlder,
+    newer,
+    older,
+  } = useOrders(token)
+  const selected = orders.find((o) => o.id === id)
+  const { view, issue, refresh, unavailable } = useTracking(
+    token,
+    selected?.status === 'CANCELLED' ? null : id,
+  )
+  const order = view?.order ?? selected
   const trip = view?.trip ?? null
   const searching = order?.status === 'PENDING' && !trip
-  const candidates = useDriverCandidates(token, searching ? id : null)
+  const conflict = cancellation?.state === 'conflict'
+  const search = useDriverCandidates(
+    token,
+    searching && !conflict && !unavailable ? id : null,
+    refresh,
+  )
   const done = order?.status === 'DELIVERED'
   return (
     <>
@@ -32,6 +55,7 @@ export default function CustomerDashboard({ token, logout }) {
         {!!orders.length && (
           <select
             aria-label="Select order"
+            disabled={cancellation?.state === 'sending'}
             value={id}
             onChange={(e) => selectOrder(e.target.value)}
           >
@@ -54,18 +78,24 @@ export default function CustomerDashboard({ token, logout }) {
         )}
         {order ? (
           <>
-            <h1 aria-live="polite">{labels[order.status]}</h1>
-            <p>
-              {trip
-                ? (trip.roadMeters / 1000).toFixed(2) +
-                  ' km by road · ' +
-                  (done ? 'Final position' : '5 s updates')
-                : {
-                    PENDING: 'Waiting for an available driver.',
-                    DELIVERED: 'Route history unavailable.',
-                    CANCELLED: 'This trip was cancelled.',
-                  }[order.status] || 'Waiting for the simulated route…'}
-            </p>
+            <h1 aria-live="polite">
+              {unavailable ? 'Tracking unavailable' : labels[order.status]}
+            </h1>
+            {!unavailable && (
+              <p role={searching ? 'status' : undefined}>
+                {trip
+                  ? (trip.roadMeters / 1000).toFixed(2) +
+                    ' km by road · ' +
+                    (done ? 'Final position' : '5 s updates')
+                  : {
+                      PENDING: conflict
+                        ? 'This order can no longer be cancelled. Updating status…'
+                        : searchMessage(search),
+                      DELIVERED: 'Route history unavailable.',
+                      CANCELLED: 'This trip was cancelled.',
+                    }[order.status] || 'Waiting for the simulated route…'}
+              </p>
+            )}
             <div className={styles.stops}>
               {['pickup', 'delivery'].map((key, i) => (
                 <div className={styles.stop} key={key}>
@@ -77,6 +107,14 @@ export default function CustomerDashboard({ token, logout }) {
                 </div>
               ))}
             </div>
+            {searching && !conflict && !unavailable && search.state !== 'denied' && (
+              <CancelOrder
+                key={id}
+                onCancel={() => cancel(refresh)}
+                cancellation={cancellation}
+                disabled={busy}
+              />
+            )}
             {trip && (
               <p className={styles.time}>
                 Last position · {new Date(trip.observedAt).toLocaleTimeString()}
@@ -97,7 +135,7 @@ export default function CustomerDashboard({ token, logout }) {
           </div>
         )}
       </Sidebar>
-      <FleetMap order={order} trip={trip} candidates={candidates} />
+      <FleetMap order={order} trip={trip} candidates={search.candidates} />
     </>
   )
 }

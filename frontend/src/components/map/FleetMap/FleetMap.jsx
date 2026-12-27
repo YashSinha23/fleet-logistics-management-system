@@ -46,6 +46,9 @@ export default function FleetMap({ order, trip, candidates }) {
   // Geometry stays fixed for this order. GPS observations update only the vehicle.
   useEffect(() => {
     const map = mapRef.current
+    // A 10 km span can exceed a narrow phone viewport at zoom 12.
+    // Only change the limit on the live map, never during teardown.
+    map.setMinZoom(searchId ? 11 : 12)
     if (!order) {
       map.setView([40.7527, -73.9842], 15)
       return
@@ -77,7 +80,7 @@ export default function FleetMap({ order, trip, candidates }) {
       fit.current = null
       group.remove()
     }
-  }, [order?.id, Boolean(trip)])
+  }, [order?.id, Boolean(trip), searchId])
 
   useEffect(() => {
     if (trip) return vehicle.current?.update(trip, order.status)

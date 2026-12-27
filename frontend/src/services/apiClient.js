@@ -1,8 +1,8 @@
-export default async function api(path, token, body, signal) {
+export default async function api(path, token, body, signal, method = body ? 'POST' : 'GET') {
   const headers = token ? { Authorization: 'Bearer ' + token } : {}
   if (body) headers['Content-Type'] = 'application/json'
   const res = await fetch('/api/v1/' + path, {
-    method: body ? 'POST' : 'GET',
+    method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
     signal: signal
@@ -15,7 +15,10 @@ export default async function api(path, token, body, signal) {
       401: token ? 'Session expired. Sign in again.' : 'Check your email and password.',
       403: 'This account cannot perform that action.',
       404: 'Order unavailable.',
-      409: 'That email is already registered.',
+      409:
+        path === 'auth/register'
+          ? 'That email is already registered.'
+          : 'The order status has changed.',
     }
     throw Object.assign(
       Error(messages[res.status] || 'Service unavailable. Check the Gateway and services.'),

@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the working implementation through Stage 6 Part 8D. This guide is self-contained. The separate Logistics_Fleet_Management_System_Handoff.md tracks the roadmap, run configurations and verification steps.
+This guide covers the working implementation through Stage 6 Part 8F. This guide is self-contained. The separate Logistics_Fleet_Management_System_Handoff.md tracks the roadmap, run configurations and verification steps.
 
 ## The short explanation
 
@@ -519,11 +519,47 @@ The user confirmed Part 8C Maven passed (4cca3ed) with CI processing. While “F
 4. Check small cars on desktop and mobile. Zoom or drag and wait for a new response. The view should stay put. Enable reduced motion to check immediate position changes. Once assigned, nearby cars disappear and only the selected truck and route remain when trip data arrives. An HTTP 409 during handoff is normal.
 5. Switch orders or sign out while pending. Verify the previous cars disappear and their requests stop. Stop Vite with Ctrl+C.
 
-**Next.** Ask before implementing 8E (search transitions, cancellation and error display). 8F remains the responsive regression pass.
+Parts 8E and 8F extend this flow with customer cancellation and responsive regression checks.
+
+### Stage 6 Part 8E — Search feedback and customer cancellation
+
+The user confirmed Part 8D Maven passed (232bbcc) and CI was processing. The existing sidebar and map stay in place. Only the pending order receives search feedback and cancellation controls.
+
+1. CustomerDashboard uses useDriverCandidates and searchMessage to distinguish loading, zero candidates, one or more nearby drivers, a temporary outage and a closed search. Empty results keep polling. A failed response removes stale cars. Temporary errors retry. Access errors stop the affected requests and hide the cancel control. A tracking access failure displays “Tracking unavailable”.
+2. Discovery HTTP 409 means Fleet closed the search. The dashboard clears the cars and asks useTracking for a fresh snapshot immediately. It can briefly show “Checking the latest order status…” while Order catches up. The actual tracking response determines whether to show the assigned truck, wait for the route or show cancellation.
+3. CancelOrder uses the existing sidebar link style and a colocated CSS Module. “Cancel order” opens inline confirmation. “Keep searching” makes no request. “Confirm cancellation” calls orderApi.cancelOrder through the shared client with a bearer token and a bodyless POST /api/v1/orders/{id}/cancel. Selection and duplicate submissions are disabled while the request is in flight.
+4. On success useOrders replaces the matching list record. A cancelled selection no longer uses its previous tracking snapshot. Requests and timers stop, the cars disappear and the stop pins remain. Order also returns success for an already cancelled order.
+5. If assignment won, the cancellation POST returns 409. Further cancellation attempts are suppressed and tracking refreshes immediately. A timeout or service error leaves the outcome unconfirmed, refreshes tracking and allows another attempt while pending. The browser never declares cancellation based on a failed response.
+
+### Stage 6 Part 8F — Responsive regression and repeatable checks
+
+During search FleetMap allows zoom 11 to fit drivers on opposite sides of the 5 km search radius on narrow phones. It restores the usual minimum of 12 on the next live view. Testing caught a logout crash when zoom was restored after Leaflet teardown. The fix changes the zoom limit only on a mounted map. Confirmation links wrap on narrow screens.
+
+**Run from IntelliJ's terminal** with Node, npm and installed Google Chrome. The new playwright-core dependency is development-only. The browser test intercepts requests to serve the built app, fixed responses and blank street tiles. It requires no backend, account or real order.
+
+```powershell
+cd frontend
+npm ci
+npm test
+npm run test:search
+```
+
+The final command builds the production bundle and runs scripts/search-regression.mjs. Expect 10 Node tests and PASS for widths 320, 390, 768 and 1440. The script checks confirmation and dismissal, pending cancellation, late responses, an assignment conflict, retry after failure, zero drivers, handoff, unavailable services, access errors, marker visibility and logout. The normal npm test command remains separate from Chrome.
+
+**Local evidence.** All 10 tests, production build and four browser sizes passed. Additional temporary Chrome checks verified normal and reduced-motion candidate updates, movement through a turn and cleanup. Ten screenshot pairs matched the 8D baseline across desktop and mobile for login, login error, registration, empty dashboard and assigned views. The changed pending screen was tested separately. Live Kafka, OSRM and backend integration were not rerun.
+
+**Optional manual live check**
+
+1. Start the normal Map stack with Docker, Kafka, PostgreSQL and OSRM, then Auth, Order, Fleet, Tracking, Simulation and Gateway using the existing profiles. Run `npm run dev` from frontend and open the Vite URL.
+2. Sign in and create a sample order. Check the current nearby count. Select “Cancel order” then “Keep searching”. The search should continue. Confirm cancellation on a pending order and check for “Cancelled”, no nearby cars and no further polling for that order.
+3. Let another search complete. In Network tools inspect driver-candidates, tracking and cancel requests. A discovery 409 is a normal handoff. If a cancellation loses to assignment, check that the actual assigned status appears. Verify the assigned truck and route when available.
+4. Repeat at mobile width. Check that confirmation wraps without horizontal scrolling, zoom out while searching and sign out. The login map should return without a browser error.
+
+**Next.** Stage 6 Part 9 covers persistence and restart recovery for simulation activity, progress, waits and GPS state. Part 10 covers burst orders and end-to-end verification. Ask before further frontend changes.
 
 ### Stage 6 — Realistic fleet simulation and live driver discovery
 
-The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. The user confirmed Part 7 Maven passed (5e9d962) with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed local frontend checks. Ask before further frontend edits.
+The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. The user confirmed Part 7 Maven passed (5e9d962) with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks and await root Maven and CI. Ask before further frontend edits.
 
 | Part | Deliverable and acceptance check |
 |---|---|
@@ -534,7 +570,7 @@ The user confirmed Part 1 Maven and GitHub CI passed (1cebebf). The user confirm
 | 5 | Interrupt GPS independently of motion. Target about 5% interrupted for 2–5 real minutes. Retain last reported map position during loss, preserve 30 s active-trip alerts, 90 s Fleet cutoff and automatic recovery. |
 | 6 | Fleet owns H3 indexing and authenticated candidate discovery. Resolution 8 verified locally against 7, 9 and the full scan including boundaries. Keep exact 5 km, freshness, availability and distance ranking. Return anonymous markers only for the owner's pending order. |
 | 7 | Locally verified. Persist one random 5–15 real-second deadline per order. Keep PENDING, allow cancellation, recheck the shared candidate query at expiry and atomically reserve the closest eligible driver. Retry if none qualify. No consumer sleeps or early reservation. |
-| 8 | 8A pages and CSS Modules, 8B feature APIs and hooks, and 8C map layers verified locally. 8D now refreshes nearby cars two seconds after each search response. On assignment show only the selected vehicle and route. Respect GPS loss. |
+| 8 | 8A pages and CSS Modules, 8B feature APIs and hooks, and 8C map layers verified locally. 8D refreshes nearby cars two seconds after each search response. 8E cancellation and 8F responsive checks passed locally. On assignment show only the selected vehicle and route. Respect GPS loss. |
 | 9 | Persist driver activity, journey progress, waits and GPS state. Reconcile with Fleet and Tracking on restart without duplicate milestones. |
 | 10 | Create ten orders in two seconds. With enough candidates, verify ten independent windows, distinct simultaneous claims, 20 notices and ten summaries. Exercise stale GPS and restarts. Measure resource use, routing load, Kafka lag and search latency. |
 

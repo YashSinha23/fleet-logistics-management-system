@@ -1,12 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useReducer, useState } from 'react'
 import { getTracking } from '../trackingApi.js'
 
 export function useTracking(token, id) {
+  const [revision, refresh] = useReducer((n) => n + 1, 0)
   const [view, setView] = useState(null)
   const [issue, setIssue] = useState('')
+  const [unavailable, setUnavailable] = useState(false)
+
   useEffect(() => {
     setView(null)
     setIssue('')
+    setUnavailable(false)
+  }, [id, token])
+
+  useEffect(() => {
     if (!id) return
     const c = new AbortController()
     let timer
@@ -22,6 +29,7 @@ export function useTracking(token, id) {
         if (c.signal.aborted) return
         if ([401, 403, 404].includes(e.code)) {
           setView(null)
+          setUnavailable(true)
           setIssue(e.message)
           return
         }
@@ -34,7 +42,7 @@ export function useTracking(token, id) {
       c.abort()
       clearTimeout(timer)
     }
-  }, [id, token])
+  }, [id, token, revision])
 
-  return { view: view?.order.id === id ? view : null, issue }
+  return { view: view?.order.id === id ? view : null, issue, refresh, unavailable }
 }
