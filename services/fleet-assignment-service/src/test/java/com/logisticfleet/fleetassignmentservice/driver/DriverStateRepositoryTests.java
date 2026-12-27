@@ -66,6 +66,25 @@ class DriverStateRepositoryTests {
         assertEquals(1L, matchingRows);
     }
 
+    @Test
+    void backfillsLegacyRowsAndMovesTheCellOnlyForNewerGps() {
+        UUID id = UUID.randomUUID();
+        catalog.insertDriver(id, "Legacy driver", true);
+        OffsetDateTime first = OffsetDateTime.parse("2000-01-01T12:00:00Z");
+        jdbc.sql("INSERT INTO driver_locations(driver_id, latitude, longitude, recorded_at) VALUES (?, 40, -74, ?)")
+                .param(id).param(first).update();
+        new DriverCells(jdbc).run(null);
+        assertEquals(DriverCells.cell(40, -74), storedCell(id));
+        assertTrue(state.recordLocation(id, 41, -73, first.plusSeconds(10)));
+        assertFalse(state.recordLocation(id, 40, -74, first));
+        assertEquals(DriverCells.cell(41, -73), storedCell(id));
+    }
+
+    private long storedCell(UUID id) {
+        return jdbc.sql("SELECT h3_cell FROM driver_locations WHERE driver_id = ?")
+                .param(id).query(Long.class).single();
+    }
+
     private boolean isAvailable(UUID driverId) {
         return jdbc.sql("SELECT available FROM drivers WHERE id = :driverId")
                 .param("driverId", driverId)

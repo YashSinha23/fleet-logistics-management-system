@@ -32,6 +32,10 @@ spring:
               uri: ${SIMULATION_SERVICE_URL:http://127.0.0.1:8085}
               predicates:
                 - Path=/api/v1/tracking/**
+            - id: driver-candidates
+              uri: ${FLEET_SERVICE_URL:http://127.0.0.1:8082}
+              predicates:
+                - Path=/api/v1/orders/*/driver-candidates
             - id: order-api
               uri: ${ORDER_SERVICE_URL:http://127.0.0.1:8080}
               predicates:

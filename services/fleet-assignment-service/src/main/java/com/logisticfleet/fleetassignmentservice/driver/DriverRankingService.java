@@ -12,8 +12,8 @@ import java.util.UUID;
 public class DriverRankingService {
 
     private static final long MAX_LOCATION_AGE_SECONDS = 90;
-    private static final double MAX_PICKUP_DISTANCE_KM = 5.0;
-    private static final double EARTH_RADIUS_KM = 6371.0088;
+    static final double MAX_PICKUP_DISTANCE_KM = 5.0;
+    static final double EARTH_RADIUS_KM = 6371.0088;
 
     private final DriverStateRepository driverState;
 
@@ -28,14 +28,20 @@ public class DriverRankingService {
     ) {
         validatePickup(pickupLatitude, pickupLongitude);
 
+        return rankDrivers(pickupLatitude, pickupLongitude, asOf,
+                DriverCells.cover(pickupLatitude, pickupLongitude, DriverCells.RESOLUTION));
+    }
+
+    List<RankedDriver> rankDrivers(double pickupLatitude, double pickupLongitude,
+                                   OffsetDateTime asOf, List<Long> cells) {
         OffsetDateTime earliest =
                 asOf.minusSeconds(MAX_LOCATION_AGE_SECONDS);
 
         return driverState
-                .findAvailableWithLocationBetween(earliest, asOf)
+                .findAvailableWithLocationBetween(earliest, asOf, cells)
                 .stream()
                 .map(driver -> new RankedDriver(
-                        driver.driverId(),
+                        driver.driverId(), driver.latitude(), driver.longitude(),
                         distanceKm(
                                 pickupLatitude,
                                 pickupLongitude,
@@ -118,7 +124,7 @@ public class DriverRankingService {
     }
 
     public record RankedDriver(
-            UUID driverId,
+            UUID driverId, double latitude, double longitude,
             double distanceKm
     ) {
     }

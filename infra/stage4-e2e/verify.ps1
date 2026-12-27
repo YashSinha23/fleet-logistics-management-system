@@ -1,4 +1,4 @@
-param([string] $JavaExe, [switch] $Stage5, [switch] $CheckRoaming, [switch] $CheckBehaviour, [switch] $CheckGps)
+param([string] $JavaExe, [switch] $Stage5, [switch] $CheckRoaming, [switch] $CheckBehaviour, [switch] $CheckGps, [switch] $CheckCandidates)
 if ($CheckGps -and ($CheckRoaming -or $CheckBehaviour)) { throw 'Run the GPS outage scenario separately.' }
 if ($CheckGps) { $Stage5 = $true }
 if ($CheckBehaviour) { $CheckRoaming = $true }
@@ -169,7 +169,7 @@ function Enable-Driver([ValidateSet('SIM-NYC-001', 'SIM-NYC-002')] [string] $Reg
     $enabled = Read-Database $fleetDb @"
 WITH refreshed AS (
     UPDATE driver_locations
-    SET latitude=40.7527, longitude=-73.9842, recorded_at=clock_timestamp()
+    SET h3_cell=NULL, latitude=40.7527, longitude=-73.9842, recorded_at=clock_timestamp()
     WHERE driver_id=(SELECT driver_id FROM vehicles WHERE registration_code='$Registration')
     RETURNING driver_id
 )
@@ -235,7 +235,7 @@ $testEnv = @{
     AUTH_JWT_ISSUER = 'http://localhost:18081'
     AUTH_SERVICE_URL = 'http://127.0.0.1:18081'
     ORDER_SERVICE_URL = 'http://127.0.0.1:18080'
-    KAFKA_BOOTSTRAP_SERVERS = 'localhost:19093'
+    KAFKA_BOOTSTRAP_SERVERS = if ($env:FLEET_E2E_KAFKA_PORT) { "localhost:$env:FLEET_E2E_KAFKA_PORT" } else { 'localhost:19093' }
 }
 if ($Stage5) {
     $testEnv += @{
@@ -248,6 +248,11 @@ if ($Stage5) {
         SIMULATION_SERVICE_URL = 'http://127.0.0.1:18085'
     }
     $fleetProfiles += ',fleet-demo,fleet-outbox-publisher,trip-workers'
+}
+if ($CheckCandidates) {
+    if ($Stage5) { throw 'Run -CheckCandidates separately.' }
+    $fleetProfiles = 'e2e'
+    $testEnv.FLEET_SERVICE_URL = 'http://127.0.0.1:18082'
 }
 $orderProfiles = 'order-outbox-publisher,order-assignment-consumer,kafka-topics'
 if ($Stage5) { $orderProfiles += ',trip-workers' }
@@ -305,6 +310,10 @@ SELECT id, 40.7527, -73.9842, clock_timestamp() FROM drivers_added;
     Invoke-Api 'POST' '/api/v1/auth/register' 201 $credentials | Out-Null
     $token = (Invoke-Api 'POST' '/api/v1/auth/login' 200 $credentials).accessToken
     Assert-Condition ([bool]$token) 'Auth did not issue a customer token.'
+    if ($CheckCandidates) {
+        . (Join-Path $root 'infra/stage6-e2e/candidates.ps1')
+        return
+    }
 
     if ($Stage5) {
         . (Join-Path $root 'infra/stage5-e2e/trip.ps1')

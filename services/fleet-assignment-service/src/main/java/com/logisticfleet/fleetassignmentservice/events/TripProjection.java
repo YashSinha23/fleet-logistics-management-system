@@ -1,5 +1,7 @@
 package com.logisticfleet.fleetassignmentservice.events;
 
+import com.logisticfleet.fleetassignmentservice.driver.DriverCells;
+
 import com.logisticfleet.events.TripMessage;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.context.annotation.Profile;
@@ -33,10 +35,11 @@ class TripProjection {
                 .param(event.eventId()).update() == 0) return;
         if (DRIVER_LOCATION_UPDATED.equals(event.eventType())) {
             db.sql("""
-                    UPDATE driver_locations l SET latitude = ?, longitude = ?, recorded_at = ?
+                    UPDATE driver_locations l SET latitude = ?, longitude = ?, h3_cell = ?, recorded_at = ?
                     FROM drivers d WHERE d.id = l.driver_id AND d.simulated
                     AND l.driver_id = ? AND l.recorded_at < ?
                     """).param(event.latitude()).param(event.longitude())
+                    .param(DriverCells.cell(event.latitude().doubleValue(), event.longitude().doubleValue()))
                     .param(event.recordedAt().atOffset(ZoneOffset.UTC)).param(event.driverId())
                     .param(event.recordedAt().atOffset(ZoneOffset.UTC)).update();
             return;

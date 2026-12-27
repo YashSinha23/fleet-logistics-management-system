@@ -31,13 +31,14 @@ public class DriverStateRepository {
             UUID driverId, double latitude, double longitude, OffsetDateTime recordedAt
     ) {
         return jdbc.sql("""
-                INSERT INTO driver_locations (driver_id, latitude, longitude, recorded_at)
-                VALUES (:driverId, :latitude, :longitude, :recordedAt)
+                INSERT INTO driver_locations (driver_id, latitude, longitude, recorded_at, h3_cell)
+                VALUES (:driverId, :latitude, :longitude, :recordedAt, :cell)
                 ON CONFLICT (driver_id) DO NOTHING
                 """)
                 .param("driverId", driverId)
                 .param("latitude", latitude)
                 .param("longitude", longitude)
+                .param("cell", DriverCells.cell(latitude, longitude))
                 .param("recordedAt", recordedAt)
                 .update() == 1;
     }
@@ -46,25 +47,27 @@ public class DriverStateRepository {
             UUID driverId, double latitude, double longitude, OffsetDateTime recordedAt
     ) {
         return jdbc.sql("""
-                INSERT INTO driver_locations (driver_id, latitude, longitude, recorded_at)
-                VALUES (:driverId, :latitude, :longitude, :recordedAt)
+                INSERT INTO driver_locations (driver_id, latitude, longitude, recorded_at, h3_cell)
+                VALUES (:driverId, :latitude, :longitude, :recordedAt, :cell)
                 ON CONFLICT (driver_id) DO UPDATE
                 SET latitude = EXCLUDED.latitude,
                     longitude = EXCLUDED.longitude,
+                    h3_cell = EXCLUDED.h3_cell,
                     recorded_at = EXCLUDED.recorded_at
                 WHERE EXCLUDED.recorded_at > driver_locations.recorded_at
                 """)
                 .param("driverId", driverId)
                 .param("latitude", latitude)
                 .param("longitude", longitude)
+                .param("cell", DriverCells.cell(latitude, longitude))
                 .param("recordedAt", recordedAt)
                 .update() == 1;
     }
 
     public List<AvailableDriver> findAvailableWithLocationBetween(
-            OffsetDateTime earliest, OffsetDateTime asOf
+            OffsetDateTime earliest, OffsetDateTime asOf, List<Long> cells
     ) {
-        return jdbc.sql("""
+        var query = jdbc.sql("""
             SELECT d.id AS driver_id, l.latitude, l.longitude
             FROM drivers d
             JOIN driver_locations l ON l.driver_id = d.id
@@ -76,8 +79,9 @@ public class DriverStateRepository {
                   WHERE a.driver_id = d.id
                     AND a.status = 'ACTIVE'
               )
-            """)
-                .param("earliest", earliest)
+            """ + (cells.isEmpty() ? "" : " AND (l.h3_cell IN (:cells) OR l.h3_cell IS NULL)"));
+        if (!cells.isEmpty()) query.param("cells", cells);
+        return query.param("earliest", earliest)
                 .param("asOf", asOf)
                 .query((rs, rowNum) -> new AvailableDriver(
                         rs.getObject("driver_id", UUID.class),
