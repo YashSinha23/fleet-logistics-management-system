@@ -58,3 +58,8 @@ Assert-Condition ($after.order.status -eq 'IN_TRANSIT' -and $after.trip.progress
     $after.trip.position.longitude -eq $before.position.longitude) 'Restart reset the route or skipped the wait.'
 Assert-Condition ((Get-Content "$logDir/simulation-service.log" -Raw) -match "Resumed assignment $assignmentId .*1 accepted") 'Missing reconciliation.'
 Write-Host "PASS: recovered $assignmentId at pickup with its original route, wait and accepted receipt."
+if ($env:FLEET_E2E_ADMIN_UI -eq '1') {
+    $fixture = $admin + @{ driverId = $driverId; pickup = $pickup.address; delivery = $delivery.address }
+    $fixture | ConvertTo-Json -Compress | node (Join-Path $root 'frontend/scripts/admin-live.mjs')
+    Assert-Condition ($LASTEXITCODE -eq 0) 'Live admin trip UI check failed.'
+}

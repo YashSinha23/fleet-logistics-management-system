@@ -227,10 +227,10 @@ The approved plan (1A–5A) keeps the existing sidebar and map layout, uses colo
 | 2 | Report waiting and repositioning activity and integrate Fleet state | Maven passed (2ab8964). CI was processing at the last update. |
 | 3 | Snapshot, statistics and GPS health | Maven passed (b05188a). CI was processing at the last update. |
 | 4 | Selected driver and active trip APIs | Maven passed (bea9ad6). CI was processing at the last update. |
-| 5 | Role-based navigation and dashboard layout | Approved and verified locally. Root Maven and CI pending. |
-| 6 | Vehicle movement and colours | Next. Requires frontend approval. |
-| 7 | Search, filters, selection, routes and follow mode | Requires frontend approval |
-| 8 | Responsive layout, failure recovery, security and performance checks | Planned |
+| 5 | Role-based navigation and dashboard layout | Locally verified (89f2fd4). Root Maven and CI results unconfirmed. |
+| 6 | Vehicle movement and colours | Maven passed. CI was processing at the last update. |
+| 7 | Search, filters, selection, routes and follow mode | Approved and verified locally. Root Maven and CI pending. |
+| 8 | Responsive layout, failure recovery, security and performance checks | Next. Ask before frontend edits. |
 
 #### Stage 6A Part 1 — Admin access
 
@@ -301,15 +301,37 @@ See [driver and trip verification](Fleet_Implementation_Guide.md#stage-6a-part-4
 
 #### Stage 6A Part 5 — Role-based navigation and admin layout
 
-The owner approved Part 5 only. The existing login and customer designs remain unchanged. App renders AdminFleetDashboard for ADMIN and CustomerDashboard for CUSTOMER. useAuth stores the token and screen role in memory. dashboardRole reads the JWT role solely to choose the screen. Gateway and Fleet still verify signed tokens and enforce permissions. Unsupported roles including DISPATCHER and unreadable tokens stay at sign-in with an explanation and no dashboard requests. Reloading the page requires signing in again.
+The owner approved Part 5 and subsequently Part 6. The existing login and customer designs remain unchanged. App renders AdminFleetDashboard for ADMIN and CustomerDashboard for CUSTOMER. useAuth stores the token and screen role in memory. dashboardRole reads the JWT role solely to choose the screen. Gateway and Fleet still verify signed tokens and enforce permissions. Unsupported roles including DISPATCHER and unreadable tokens stay at sign-in with an explanation and no dashboard requests. Reloading the page requires signing in again.
 
-The admin page reuses Header, Sidebar and FleetMap in overview mode with a wider Manhattan street view and no customer delivery legend. AdminFleetDashboard.module.css styles the activity breakdown, GPS totals and scrollable driver list. Drivers without a usable position remain listed. The street map intentionally has no vehicle markers yet. Get separate approval for Part 6 movement and colours and Part 7 selection, routes, filters and follow mode.
+The admin page reuses Header, Sidebar and FleetMap in overview mode with a wider Manhattan street view and no customer delivery legend. AdminFleetDashboard.module.css styles the activity breakdown, GPS totals and scrollable driver list. Drivers without a usable position remain listed. Part 6 adds vehicle markers. Part 7 adds the approved selection controls.
 
 useAdminFleet requests GET /api/v1/admin/fleet immediately, then waits two seconds after each response before the next request. The sidebar displays the server snapshot time. A temporary failure retains the previous snapshot with a retry warning. A 401 or 403 clears fleet data and stops polling. Sign out aborts the current request, cancels the timer and returns to login. No driver detail or route polling starts in this part.
 
 **Local evidence.** Production build and 12 Node tests passed. Customer search and admin browser regression suites passed in Chrome at 320, 390, 768 and 1440 px. Admin checks included unsupported login, 100 rows, temporary failure, recovery to an empty fleet, session expiry, denied access and polling cleanup. Isolated run 6f28797f6c used the production UI, real Auth, Gateway, Fleet and PostgreSQL with controlled data. Signed admin login, 100 rows, 96 fresh and two stale GPS labels, a second successful snapshot request and sign-out passed. Browser tests used blank tiles. Live OSRM rendering and roaming were outside this run.
 
 See [the Part 5 testing guide](Fleet_Implementation_Guide.md#stage-6a-part-5--role-based-navigation-and-admin-layout) for the browser and opt-in signed login tests.
+
+#### Stage 6A Part 6 — Moving vehicles on the admin map
+
+The approved change reuses the Part 5 snapshot. AdminFleetDashboard passes drivers to FleetMap in overview mode. The adminVehicleLayer keeps one Leaflet marker per driver UUID, fits the first usable fleet once and respects manual panning and zooming. A fresh snapshot updates existing markers and removes missing drivers or unusable positions. Sign-out cancels animation and removes the layer. No per-driver HTTP requests or new backend endpoints.
+
+Activity colours match the sidebar dots. Roaming is teal, waiting green, repositioning blue, assigned orange, delivering gold, on break purple, unavailable maroon and unknown slate. Stale GPS overrides the icon with grey while preserving activity in the list. Marker titles include name, activity and GPS health. Missing or invalid positions stay list-only.
+
+The direction is inferred from successive nearby fresh fixes. The first icon has a neutral upright orientation. A shared animation frame interpolates for 1.5 seconds across a positive interval of at most 10 seconds and a distance of at most 250 metres. Reduced motion, GPS recovery and larger gaps use immediate updates. A stale driver remains at the reported last point. These short straight segments can cut corners between fixes. This overview does not predict positions or request road geometry. Overlapping markers can be separated by zooming when positions differ.
+
+**Local evidence.** Production build and 15 Node tests passed. Chrome admin and customer checks passed at 320, 390, 768 and 1440 px. Controlled GPS updates exercised heading, activity change, normal and reduced motion, stale position, retry, empty fleet, access loss and sign-out. Isolated signed-login run 1fb2a1e8c7 verified 100 rows, 98 markers including two stale vehicles, and two list-only drivers using real Auth, Gateway, Fleet and PostgreSQL. The test fixture used fixed coordinates and blank tiles. Movement was tested separately with scripted updates.
+
+#### Stage 6A Part 7 — Search, selection, routes and follow mode
+
+The existing sidebar now searches by partial driver name or UUID, ignoring case. Activity and GPS filters apply together to the list and map. The headline counts remain fleet-wide. Fit fleet frames matching usable points. A list row or vehicle opens DriverDetails in place, centres the vehicle if located and dims other vehicles. Selection survives activity changes even when the driver stops matching. Back to fleet restores the filters and fits the current results.
+
+useSelectedDriver reads only the selected driver's details and requests the trip only for an active assignment. It waits two seconds after the previous cycle completes. Selection changes and unmount cancel requests and timers. The UI checks the selected driver, assignment and order before rendering a route. An empty 204 or conflict 409 clears old work and triggers another read. The shared API client accepts 204 without parsing an empty JSON body. Missing or denied driver reads stop the detail loop.
+
+Show route fits pickup A, delivery B and both coloured OSRM legs. Hide route removes them. Follow driver centres on fresh fleet fixes. Manual dragging, leaving the details view or losing fresh GPS stops follow. The map scrolls into view on phones when showing a route or following. Missing positions remain selectable from the list. Stops remain readable during a Simulation outage when Order is available. No backend endpoint or customer design changes.
+
+**Local evidence.** All 18 Node tests, the production build and Chrome customer, admin and selection tests passed at 320, 390, 768 and 1440 px. Controlled cases covered filters, a selection leaving its filter, marker and list actions, route toggling, manual drag, follow, stale GPS, delivery and switching drivers during a delayed trip response. A phone-width drag check caught an offscreen map and passed after the scroll correction. Signed fixture bcce0c7c2c verified the 100-driver list, filtering and idle details without a position. Run 5e21552c27 used real Kafka, PostgreSQL, OSRM and six services. Chrome selected the assigned driver by UUID, displayed both addresses and road legs, and enabled follow after Simulation recovery. The API returned 204 after delivery and the customer's completed map survived a second restart. The signed browser tests used blank base tiles.
+
+See [Part 7 testing](Fleet_Implementation_Guide.md#stage-6a-part-7--search-selection-routes-and-follow-mode).
 
 **Map requirements.** The user wants a signed-in ADMIN to see the entire fleet together on a live map, including assigned, waiting, repositioning, on-break and stale vehicles. Distinguish stale last-known points and list drivers without usable positions. Use the authenticated Gateway and backend ADMIN authorization. Never expose internal service keys to the browser. Verify anonymous access returns 401 and CUSTOMER and DISPATCHER return 403 even via direct API calls. Keep customer discovery limited to eligible nearby candidates for the customer's pending order. Request explicit frontend approval before editing the UI. Existing stage numbers stay unchanged.
 
@@ -330,7 +352,7 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Next — confirm outstanding checks and plan Stage 6A Part 6, moving vehicle markers and activity colours. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+**Next — confirm outstanding checks and plan Stage 6A Part 8, final responsive, recovery, security and performance verification. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
 
 ### Stage 6 Part 10 — Burst verification
 
@@ -1063,4 +1085,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed Maven with CI processing. Part 5 passed local checks. Parts 6–8 and Stages 7–15 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed Maven with CI processing. Part 5 passed local checks. Part 6 passed Maven with CI processing. Part 7 passed local checks. Part 8 and Stages 7–15 are pending.

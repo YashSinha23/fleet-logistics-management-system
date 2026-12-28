@@ -1,6 +1,6 @@
 .top,
 .group dl div,
-.list li {
+.list .row {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -42,13 +42,33 @@
 .list {
   padding: 0 6px 0 0;
   margin: 0;
-  max-height: clamp(160px, calc(100dvh - 588px), 60dvh);
+  max-height: clamp(160px, calc(100dvh - 690px), 60dvh);
   overflow-y: auto;
 }
-.list li {
+.filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.filters input[type='search'], .filters select {
+  min-width: 0;
+  font-size: 14px;
+  padding: 9px;
+  margin: 0;
+}
+.filters input { grid-column: 1 / -1; }
+.list .row {
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  font-weight: 400;
+  border-radius: 0;
   border-bottom: 1px solid #edf1ef;
   padding: 9px 0;
 }
+.list .row:hover, .list .row:focus-visible { background: #eff6f3; }
+.list .row > span:first-child { flex: 1; min-width: 0; }
 .list strong {
   font-size: 14px;
   color: #162f36;

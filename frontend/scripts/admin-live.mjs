@@ -2,10 +2,10 @@ import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 
-// Called by the disposable -CheckAdmin fixture. Never use personal credentials.
+// Called by the disposable -CheckAdmin and -CheckRestart fixtures. Never use personal credentials.
 let input = ''
 for await (const chunk of process.stdin) input += chunk
-const { email, password } = JSON.parse(input)
+const { email, password, driverId, pickup, delivery } = JSON.parse(input)
 const dist = fileURLToPath(new URL('../dist', import.meta.url))
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-gpu'] })
 try {
@@ -25,14 +25,39 @@ try {
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.getByText('100 drivers', { exact: true }).waitFor({ timeout: 12000 })
   assert.equal(await page.locator('aside li').count(), 100)
-  assert.equal(await page.getByText('Stale GPS', { exact: true }).count(), 2)
-  assert.equal(await page.getByText('Fresh GPS', { exact: true }).count(), 96)
-  const refresh = await page.waitForResponse('**/api/v1/admin/fleet', { timeout: 6000 })
-  assert.equal(refresh.status(), 200)
+  if (driverId) {
+    await page.getByLabel('Search drivers').fill(driverId)
+    await page.locator('aside li button').click()
+    await page.getByText(pickup, { exact: true }).waitFor()
+    await page.getByText(delivery, { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Show route' }).click()
+    await page.locator('[title="Pickup"]').waitFor()
+    await page.locator('[title="Delivery"]').waitFor()
+    assert.equal(await page.locator('.leaflet-overlay-pane path').count(), 4)
+    await page.getByRole('button', { name: 'Follow driver' }).click()
+    await page.getByRole('button', { name: 'Stop following' }).waitFor()
+    console.log('PASS: live assigned driver lookup, both addresses, OSRM legs and follow mode')
+  } else {
+    assert.equal(await page.getByText('Stale GPS', { exact: true }).count(), 2)
+    assert.equal(await page.getByText('Fresh GPS', { exact: true }).count(), 96)
+    await page.locator('.leaflet-marker-icon[data-state]').first().waitFor()
+    assert.equal(await page.locator('.leaflet-marker-icon[data-state]').count(), 98)
+    assert.equal(await page.locator('.leaflet-marker-icon[data-state="STALE"]').count(), 2)
+    const refresh = await page.waitForResponse('**/api/v1/admin/fleet', { timeout: 6000 })
+    assert.equal(refresh.status(), 200)
+    await page.getByLabel('Filter GPS').selectOption('STALE')
+    await page.waitForFunction(() => document.querySelectorAll('.leaflet-marker-icon[data-state]').length === 2)
+    await page.getByLabel('Filter GPS').selectOption('NO_POSITION')
+    await page.locator('aside li button').first().click()
+    await page.getByText('No active delivery.').waitFor()
+    assert(await page.getByRole('button', { name: 'Follow driver' }).isDisabled())
+    await page.getByRole('button', { name: 'Back to fleet' }).click()
+    assert.equal(await page.locator('aside li').count(), 2)
+  }
   await page.getByRole('button', { name: 'Sign out' }).click()
   await page.getByText('Track a delivery').waitFor()
   assert.deepEqual(errors, [])
-  console.log('PASS: signed admin login, 100 drivers, GPS labels, refresh and sign-out')
+  console.log('PASS: signed admin login, 100 drivers and sign-out')
 } finally {
   await browser.close()
 }

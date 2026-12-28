@@ -1,0 +1,25 @@
+.vehicle {
+  pointer-events: auto;
+  color: #445869;
+  filter: drop-shadow(0 1px 2px #16333b55);
+}
+.vehicle svg {
+  display: block;
+}
+.vehicle[data-state='ROAMING'], .dot[data-state='ROAMING'] { color: #008575; }
+.vehicle[data-state='WAITING'], .dot[data-state='WAITING'] { color: #32833e; }
+.vehicle[data-state='REPOSITIONING'], .dot[data-state='REPOSITIONING'] { color: #2164c4; }
+.vehicle[data-state='ASSIGNED'], .dot[data-state='ASSIGNED'] { color: #d4560b; }
+.vehicle[data-state='DELIVERING'], .dot[data-state='DELIVERING'] { color: #dc9a00; }
+.vehicle[data-state='ON_BREAK'], .dot[data-state='ON_BREAK'] { color: #8648b4; }
+.vehicle[data-state='UNAVAILABLE'], .dot[data-state='UNAVAILABLE'] { color: #73343b; }
+.vehicle[data-state='STALE'], .dot[data-state='STALE'] { color: #77818a; }
+.dot {
+  display: inline-block;
+  background: currentColor;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+  color: #445869;
+}

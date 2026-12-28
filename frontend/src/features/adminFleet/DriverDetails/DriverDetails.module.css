@@ -1,0 +1,20 @@
+.detail {
+  overflow-wrap: anywhere;
+}
+.detail dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  border-top: 1px solid #e3eae7;
+  padding-top: 16px;
+  font-size: 14px;
+}
+.detail dt { color: #536970; }
+.detail dd { margin: 0; text-align: right; font-weight: 600; }
+.detail > button + p { margin-top: 16px; }
+.trip {
+  border-top: 1px solid #e3eae7;
+  margin-top: 20px;
+  padding-top: 16px;
+}
+.trip p { margin: 4px 0 12px; }

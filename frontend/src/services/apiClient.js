@@ -25,5 +25,5 @@ export default async function api(path, token, body, signal, method = body ? 'PO
       { code: res.status },
     )
   }
-  return res.json()
+  return res.status === 204 ? null : res.json()
 }

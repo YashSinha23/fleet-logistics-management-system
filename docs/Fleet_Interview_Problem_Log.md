@@ -59,3 +59,11 @@ Run 41f0ae79bc returned 100 unique drivers. The work breakdown was 96 waiting, 2
 **Implementation.** Fleet gets the current assignment, then Order and Simulation match driver, order and assignment together. Simulation returns only the active published GPS snapshot. Private movement during an outage and completed history stay out of this lookup. Fleet checks again after the network calls. A released driver returns 204. A changed assignment returns 409 so the caller can refresh. This avoids holding database locks during network requests. A response is still a point-in-time observation, so the UI must also ignore responses for a selection it has since abandoned.
 
 **Evidence.** The isolated delivery run 3234eaa671 verified the route at pickup, during Simulation downtime and after recovery. When delivery finished, the admin trip returned 204 while the customer's completed map survived a second restart. A separate controlled test changed the assignment between Fleet reads and verified 409. Simulation tests rejected mismatched IDs. This was a lifecycle design challenge tested locally, not a reported production data leak.
+
+### Part 7 follow-up | Switching drivers during a slow request
+
+**What if the backend returns the correct trip but the user has already selected someone else?** The backend can confirm that a trip still belongs to Anna, but it cannot know the admin just selected Ben. Rendering whichever response finishes last could show Anna's addresses under Ben's name.
+
+In React, useSelectedDriver scopes the timer and AbortController to the selected ID. Changing drivers aborts the previous request. After each awaited read the hook checks cancellation, and rendering also checks the current driver ID. A trip must match the driver's order and assignment IDs before the map can display it.
+
+**Evidence.** In frontend/scripts/selection-regression.mjs we deliberately held Anna's trip response, selected Ben from the map and released the delayed response. Ben's registration and idle state stayed visible and Anna's destination was absent. This passed at 320, 390, 768 and 1440 px. The test reproduces a timing risk in a controlled browser fixture.

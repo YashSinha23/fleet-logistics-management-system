@@ -1,14 +1,14 @@
-import React from 'react'
+import DriverDetails from '../../features/adminFleet/DriverDetails/DriverDetails'
+import { filterDrivers, useSelectedDriver } from '../../features/adminFleet/useSelectedDriver'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import Sidebar, { SidebarLink } from '../../components/layout/Sidebar/Sidebar'
 import FleetMap from '../../components/map/FleetMap/FleetMap'
 import { useAdminFleet } from '../../features/adminFleet/useAdminFleet'
+import { activityLabels as activity, gpsLabels } from '../../features/adminFleet/vehicle'
+import vehicleStyles from '../../components/map/layers/adminVehicle.module.css'
+
 import styles from './AdminFleetDashboard.module.css'
 
-const activity = {
-  ROAMING: 'Roaming', WAITING: 'Waiting', REPOSITIONING: 'Repositioning',
-  ASSIGNED: 'Assigned', DELIVERING: 'Delivering', ON_BREAK: 'On break',
-  UNAVAILABLE: 'Unavailable', UNKNOWN: 'Unknown',
-}
 const gps = { FRESH: 'Fresh', STALE: 'Stale', NO_POSITION: 'No position' }
 
 function Counts({ title, labels, counts }) {
@@ -18,7 +18,12 @@ function Counts({ title, labels, counts }) {
       <dl>
         {Object.entries(labels).map(([key, label]) => (
           <div key={key}>
-            <dt>{label}</dt>
+            <dt>
+              {(labels === activity || key === 'STALE') && (
+                <span aria-hidden="true" className={vehicleStyles.dot} data-state={key} />
+              )}
+              {label}
+            </dt>
             <dd>{counts[key] ?? 0}</dd>
           </div>
         ))}
@@ -27,8 +32,8 @@ function Counts({ title, labels, counts }) {
   )
 }
 
-function FleetOverview({ snapshot, delayed }) {
-  const { drivers, totalDrivers, asOf } = snapshot
+function FleetOverview({ snapshot, drivers, filters, change, select, fit, delayed }) {
+  const { totalDrivers, asOf } = snapshot
   return (
     <>
       <h1>{totalDrivers} {totalDrivers === 1 ? 'driver' : 'drivers'}</h1>
@@ -39,16 +44,33 @@ function FleetOverview({ snapshot, delayed }) {
       <Counts title="Activity" labels={activity} counts={snapshot.byActivity} />
       <Counts title="GPS health" labels={gps} counts={snapshot.byGpsHealth} />
       <section className={styles.group}>
-        <h2>Drivers</h2>
-        {!drivers.length ? <p>No drivers in the fleet yet.</p> : (
+        <div className={styles.top}>
+          <h2>Drivers ({drivers.length})</h2>
+          <SidebarLink onClick={fit}>Fit fleet</SidebarLink>
+        </div>
+        <div className={styles.filters}>
+          <input type="search" aria-label="Search drivers" placeholder="Driver name or ID"
+            value={filters.query} onChange={e => change('query', e.target.value)} />
+          <select aria-label="Filter activity" value={filters.activity} onChange={e => change('activity', e.target.value)}>
+            <option value="">All activities</option>
+            {Object.entries(activity).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
+          </select>
+          <select aria-label="Filter GPS" value={filters.gps} onChange={e => change('gps', e.target.value)}>
+            <option value="">All GPS</option>
+            {Object.entries(gps).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
+          </select>
+        </div>
+        {!drivers.length ? <p>{totalDrivers ? 'No matching drivers.' : 'No drivers in the fleet yet.'}</p> : (
           <ul className={styles.list} aria-label="Fleet drivers" tabIndex={0}>
             {drivers.map((driver) => (
               <li key={driver.driverId}>
-                <div>
+                <button className={styles.row} onClick={() => select(driver.driverId)}>
+                <span>
                   <strong>{driver.displayName}</strong>
-                  <div>{activity[driver.activity]}</div>
-                </div>
-                <span data-health={driver.gpsHealth}>{driver.gpsHealth === 'NO_POSITION' ? 'No position' : gps[driver.gpsHealth] + ' GPS'}</span>
+                  <br />{activity[driver.activity]}
+                </span>
+                <span data-health={driver.gpsHealth}>{gpsLabels[driver.gpsHealth]}</span>
+                </button>
               </li>
             ))}
           </ul>
@@ -60,6 +82,37 @@ function FleetOverview({ snapshot, delayed }) {
 
 export default function AdminFleetDashboard({ token, logout }) {
   const { snapshot, error } = useAdminFleet(token)
+  const [filters, setFilters] = useState({ query: '', activity: '', gps: '' })
+  const [id, setId] = useState(null)
+  const [follow, setFollow] = useState(false)
+  const [routeId, setRouteId] = useState(null)
+  const [fitRequest, setFitRequest] = useState(0)
+  const selected = snapshot?.drivers.find(d => d.driverId === id)
+  const selection = useSelectedDriver(token, selected?.driverId)
+  const stopFollow = useCallback(() => setFollow(false), [])
+  const select = useCallback(next => {
+    setId(next)
+    setFollow(false)
+    setRouteId(null)
+  }, [])
+  const fit = () => {
+    setFollow(false)
+    setFitRequest(n => n + 1)
+  }
+  const drivers = useMemo(() => {
+    if (!snapshot) return []
+    const results = filterDrivers(snapshot.drivers, filters.query, filters.activity, filters.gps)
+    return selected && !results.includes(selected) ? [...results, selected] : results
+  }, [snapshot, filters, selected])
+  const fresh = selected?.gpsHealth === 'FRESH'
+  const trip = selection?.trip
+  const shownTrip = trip?.routeStatus === 'READY' && trip.assignment.assignmentId === routeId ? trip : null
+
+  useEffect(() => {
+    if (!fresh) setFollow(false)
+    if (id && !selected) select(null)
+  }, [id, selected, fresh, select])
+
   return (
     <>
       <Sidebar>
@@ -69,9 +122,21 @@ export default function AdminFleetDashboard({ token, logout }) {
         </div>
         {error && <p role="alert">{error}</p>}
         {!error && !snapshot && <p role="status">Loading fleet…</p>}
-        {snapshot && <FleetOverview snapshot={snapshot} delayed={Boolean(error)} />}
+        {selected ? (
+          <DriverDetails driver={selected} selection={selection} back={() => { select(null); fit() }}
+            following={follow && fresh} toggleFollow={() => setFollow(value => !value)}
+            showing={Boolean(shownTrip)} toggleRoute={() => {
+              setFollow(false)
+              setRouteId(shownTrip ? null : trip.assignment.assignmentId)
+            }} />
+        ) : snapshot && (
+          <FleetOverview snapshot={snapshot} drivers={drivers} delayed={Boolean(error)}
+            filters={filters} select={select} fit={fit}
+            change={(key, value) => { setFilters({ ...filters, [key]: value }); fit() }} />
+        )}
       </Sidebar>
-      <FleetMap overview />
+      <FleetMap overview drivers={drivers} selectedId={selected?.driverId} onSelect={select}
+        following={follow && fresh} onDrag={stopFollow} shownTrip={shownTrip} fitRequest={fitRequest} />
     </>
   )
 }

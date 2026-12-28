@@ -4,16 +4,19 @@ import 'leaflet/dist/leaflet.css'
 import { streets } from '../../../utils/map/streets'
 import { locationLayer } from '../layers/locationLayer'
 import { routeLayer } from '../layers/routeLayer'
+import { adminVehicleLayer } from '../layers/adminVehicleLayer'
 import { candidateLayer } from '../layers/candidateLayer'
 import { coords } from '../layers/markers'
 import { driverLayer } from '../layers/driverLayer'
 import styles from './FleetMap.module.css'
 
-export default function FleetMap({ order, trip, candidates, overview = false }) {
+export default function FleetMap({ order, trip, candidates, overview = false, drivers,
+  selectedId, onSelect, following, onDrag, shownTrip, fitRequest }) {
   const host = useRef(),
     mapRef = useRef(),
     vehicle = useRef(),
     fit = useRef()
+  const fleet = useRef(null)
   const nearby = useRef(null)
   const searchId = order?.status === 'PENDING' && !trip ? order.id : null
   const [tileError, setTileError] = useState(false)
@@ -38,6 +41,8 @@ export default function FleetMap({ order, trip, candidates, overview = false }) 
     })
     observer.observe(host.current)
     return () => {
+      fleet.current?.remove()
+      fleet.current = null
       observer.disconnect()
       map.remove()
     }
@@ -47,9 +52,11 @@ export default function FleetMap({ order, trip, candidates, overview = false }) 
   useEffect(() => {
     const map = mapRef.current
     if (overview) {
-      map.setMinZoom(11)
+      map.setMinZoom(10)
       map.setView([40.775, -73.97], 12, { animate: false })
-      return
+      fleet.current ??= adminVehicleLayer(map, onSelect)
+      map.on('dragstart', onDrag)
+      return () => map.off('dragstart', onDrag)
     }
     // A 10 km span can exceed a narrow phone viewport at zoom 12.
     // Only change the limit on the live map, never during teardown.
@@ -85,7 +92,31 @@ export default function FleetMap({ order, trip, candidates, overview = false }) 
       fit.current = null
       group.remove()
     }
-  }, [order?.id, Boolean(trip), searchId, overview])
+  }, [order?.id, Boolean(trip), searchId, overview, onSelect, onDrag])
+
+  useEffect(() => {
+    fleet.current?.update(drivers ?? [])
+  }, [drivers])
+
+  useEffect(() => {
+    fleet.current?.focus(selectedId, following)
+    if (following) host.current.scrollIntoView({ block: 'nearest' })
+  }, [selectedId, following])
+
+  useEffect(() => {
+    if (fitRequest) fleet.current?.fit()
+  }, [fitRequest])
+
+  // Route geometry is fixed for the assignment. Refreshes must not reset the camera.
+  useEffect(() => {
+    if (!shownTrip) return
+    host.current.scrollIntoView({ block: 'nearest' })
+    const map = mapRef.current
+    const { lines } = routeLayer(shownTrip.route)
+    lines.addLayer(locationLayer(shownTrip.stops)).addTo(map)
+    map.fitBounds(lines.getBounds(), { padding: [36, 44], maxZoom: 16, animate: false })
+    return () => lines.remove()
+  }, [shownTrip?.assignment.assignmentId])
 
   useEffect(() => {
     if (trip) return vehicle.current?.update(trip, order.status)

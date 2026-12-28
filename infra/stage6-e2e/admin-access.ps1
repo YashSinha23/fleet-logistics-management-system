@@ -79,13 +79,15 @@ SELECT gen_random_uuid(), 'Driver ' || n, true, true,
        CASE WHEN n=5 THEN now()+interval '10 minutes' ELSE '-infinity'::timestamptz END
 FROM generate_series(1,100) n;
 INSERT INTO driver_locations(driver_id, latitude, longitude, recorded_at, idle_activity)
-SELECT id, 40.75, -73.98, now() + CASE display_name
+SELECT id, CASE WHEN display_name='Driver 1' THEN 40.75 ELSE 40.71 + (n % 20) * 0.007 END,
+       -74.01 + (n % 5) * 0.006 + (n / 5) * 0.003, now() + CASE display_name
     WHEN 'Driver 1' THEN interval '-45 seconds'
     WHEN 'Driver 3' THEN interval '10 minutes'
     WHEN 'Driver 6' THEN interval '-5 minutes'
     ELSE interval '0 seconds' END,
     CASE WHEN display_name='Driver 4' THEN NULL ELSE 'WAITING' END
-FROM drivers WHERE display_name <> 'Driver 2';
+FROM (SELECT id, display_name, split_part(display_name, ' ', 2)::integer AS n FROM drivers) fixture
+WHERE display_name <> 'Driver 2';
 INSERT INTO assignments(id, order_id, driver_id, distance_km, driver_start_latitude, driver_start_longitude,
                         assigned_at, pickup_accepted_at)
 SELECT gen_random_uuid(), gen_random_uuid(), id, 1, 40.75, -73.98,
