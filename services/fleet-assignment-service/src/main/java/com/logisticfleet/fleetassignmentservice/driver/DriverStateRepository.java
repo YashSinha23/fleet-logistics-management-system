@@ -53,6 +53,7 @@ public class DriverStateRepository {
                 SET latitude = EXCLUDED.latitude,
                     longitude = EXCLUDED.longitude,
                     h3_cell = EXCLUDED.h3_cell,
+                    idle_activity = NULL,
                     recorded_at = EXCLUDED.recorded_at
                 WHERE EXCLUDED.recorded_at > driver_locations.recorded_at
                 """)

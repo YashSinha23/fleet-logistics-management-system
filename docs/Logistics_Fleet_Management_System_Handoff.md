@@ -223,9 +223,9 @@ The approved plan (1A–5A) keeps the existing sidebar and map layout, uses colo
 
 | Part | Work | Status |
 | --- | --- | --- |
-| 1 | Local admin provisioning, authentication and access checks | Locally verified. Root Maven and GitHub checks pending. |
-| 2 | Report waiting and repositioning activity and integrate Fleet state | Next |
-| 3 | Snapshot, statistics and GPS health | Planned |
+| 1 | Local admin provisioning, authentication and access checks | Maven passed (fd82d7f). GitHub CI was processing at the last update. |
+| 2 | Report waiting and repositioning activity and integrate Fleet state | Locally verified. Root Maven and CI pending. |
+| 3 | Snapshot, statistics and GPS health | Next |
 | 4 | Selected driver and active trip APIs | Planned |
 | 5 | Role-based navigation and dashboard layout | Requires frontend approval |
 | 6 | Vehicle movement and colours | Requires frontend approval |
@@ -241,6 +241,20 @@ The browser will eventually send a bearer token to Gateway. Gateway and Fleet in
 **Local verification.** Three LocalAdminProvisioningTests and two GatewaySecurityTests passed with no skips. Isolated run de5826f72a used PostgreSQL, Auth, Gateway and Fleet with signed login tokens. Both access paths returned 401 for missing or invalid credentials, 403 for CUSTOMER, DISPATCHER and an ADMIN POST, and 200 for an ADMIN GET. The same admin logged in again after restarting Auth without the setup profile. Disposable test data was removed. No admin was added to the developer's normal database.
 
 For IntelliJ setup, Postman instructions and the repeatable `-CheckAdmin` test, see [the implementation guide](Fleet_Implementation_Guide.md#stage-6a-part-1--admin-access).
+
+#### Stage 6A Part 2 — Driver activity reporting and Fleet state
+
+A stationary driver might be waiting, taking a break or already assigned. Fleet now combines the last reported idle activity with current work and break records. The admin snapshot API comes in Part 3. No frontend or customer discovery changes.
+
+1. Simulation's RoamingFleet captures the point, timestamp and idle activity together before handing the report to its asynchronous publisher. DriverReports adds optional `idleActivity` to the existing v1 DriverLocationReported message on `simulation.events.v1`. ROAMING means ordinary idle travel, REPOSITIONING is a deliberate repositioning leg and WAITING is a planned stop. These describe intent, not instantaneous speed. A requested break is not proof of an approved break. Breaks and active trips send no idle label. Offline drivers send no new GPS activity.
+2. TrackingListener saves the activity alongside the raw position in `tracking_db.driver_location_reports` (Flyway V4). Its transactional outbox carries the same field on DriverLocationUpdated through `tracking.events.v1`. Missing activity on legacy v1 messages is accepted. There is no second activity stream or extra polling.
+3. Fleet's TripProjection stores the activity, timestamp, coordinates and H3 cell together only for a newer simulated fix. A newer unlabelled fix clears the previous idle label. Replayed event IDs and older fixes cannot roll activity back. Fleet V12 adds `driver_locations.idle_activity`, `assignments.pickup_accepted_at` and the `fleet_driver_activity` SQL view.
+4. The view includes drivers without locations. An active claim is ASSIGNED until Tracking accepts pickup and Fleet receives DeliveryStarted for that exact active order, assignment and driver. It then reads DELIVERING. DeliveryCompleted releases the driver. With no active assignment, an unexpired Fleet break wins, followed by UNAVAILABLE, the last idle label or UNKNOWN. GPS age remains separate. A driver can be delivering with a stale position.
+5. On upgrade, let existing trips finish before switching builds. Previously consumed pickup events are not backfilled. Old positions can have UNKNOWN activity until a new report arrives. Rebuild the shared event contracts and restart all map services together. No database reset is needed.
+
+**Local evidence.** All 24 focused tests passed with zero skips (5 contracts, 11 roaming, 2 trip GPS, 4 Tracking, 2 Fleet). The database tests applied Fleet V12 and Tracking V4 to the local development databases. Isolated run fd32fe776a verified movement, break recovery and all three idle activities across a 100-driver fleet. Order 8d69d7bf-0401-4fd7-a762-ee5057269e63 remained ASSIGNED at physical pickup while Tracking was stopped. After restart a live Fleet query showed 48 ROAMING, 21 REPOSITIONING, 17 WAITING, 9 ON_BREAK, 1 DELIVERING and 4 UNKNOWN. UNKNOWN means no usable idle label, including transitions between a break and the next report. Part 3 should keep these drivers visible and calculate GPS health separately. The driver was released and resumed roaming after delivery. Replay left two notices and one summary, and the completed map stayed at delivery. One unrelated idle route request logged an invalid OSRM response. The scenario completed successfully.
+
+See [the test guide](Fleet_Implementation_Guide.md#stage-6a-part-2--driver-activity-reporting-and-fleet-state) for the isolated `-CheckBehaviour` command, IntelliJ setup, Postman and SQL inspection.
 
 **Map requirements.** The user wants a signed-in ADMIN to see the entire fleet together on a live map, including assigned, waiting, repositioning, on-break and stale vehicles. Distinguish stale last-known points and list drivers without usable positions. Use the authenticated Gateway and backend ADMIN authorization. Never expose internal service keys to the browser. Verify anonymous access returns 401 and CUSTOMER and DISPATCHER return 403 even via direct API calls. Keep customer discovery limited to eligible nearby candidates for the customer's pending order. Request explicit frontend approval before editing the UI. Existing stage numbers stay unchanged.
 
@@ -261,7 +275,7 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Next — confirm outstanding checks and implement Stage 6A Part 2, driver activity reporting. Ask before any frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+**Next — confirm outstanding checks and implement Stage 6A Part 3, the admin fleet snapshot, statistics and GPS health. Ask before any frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
 
 ### Stage 6 Part 10 — Burst verification
 
@@ -994,4 +1008,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed locally. Parts 2–8 and Stages 7–15 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 is implemented. Parts 3–8 and Stages 7–15 are pending.

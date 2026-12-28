@@ -35,10 +35,12 @@ class TrackingListenerTests {
     void replayDoesNotDuplicateRawPositionOrOutbox() {
         var listener = new TrackingListener(db, json, mock(ArrivalValidator.class));
         var report = new DriverLocationReported(UUID.randomUUID(), DRIVER_LOCATION_REPORTED, V1, now,
-                driver, lat, lon, now);
+                driver, lat, lon, now, IdleActivity.REPOSITIONING);
         assertThrows(IllegalArgumentException.class, () -> listener.receive(message(order, report)));
         listener.receive(message(driver, report));
         listener.receive(message(driver, report));
+        assertEquals("REPOSITIONING", db.sql("SELECT idle_activity FROM driver_location_reports WHERE event_id = ?")
+                .param(report.eventId()).query(String.class).single());
         assertEquals(1, db.sql("SELECT count(*) FROM driver_location_reports WHERE driver_id = ?")
                 .param(driver).query(Integer.class).single());
         assertEquals(1, db.sql("SELECT count(*) FROM tracking_outbox WHERE event_key = ?")

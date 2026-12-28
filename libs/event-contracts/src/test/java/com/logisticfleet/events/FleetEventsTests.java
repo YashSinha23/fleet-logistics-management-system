@@ -76,10 +76,10 @@ class FleetEventsTests {
         var lat = PICKUP.latitude();
         var lon = PICKUP.longitude();
         roundTrip(new FleetEvents.DriverLocationReported(
-                id, FleetEvents.DRIVER_LOCATION_REPORTED, 1, TIME, driver, lat, lon, TIME),
+                id, FleetEvents.DRIVER_LOCATION_REPORTED, 1, TIME, driver, lat, lon, TIME, FleetEvents.IdleActivity.WAITING),
                 "DriverLocationReported", id);
         roundTrip(new FleetEvents.DriverLocationUpdated(
-                id, FleetEvents.DRIVER_LOCATION_UPDATED, 1, TIME, driver, lat, lon, TIME),
+                id, FleetEvents.DRIVER_LOCATION_UPDATED, 1, TIME, driver, lat, lon, TIME, FleetEvents.IdleActivity.WAITING),
                 "DriverLocationUpdated", id);
         roundTrip(new FleetEvents.PickupReached(
                 id, FleetEvents.PICKUP_REACHED, 1, TIME, ORDER_ID, assignment, driver, TIME, lat, lon),
@@ -93,6 +93,18 @@ class FleetEventsTests {
         roundTrip(new FleetEvents.DeliveryCompleted(
                 id, FleetEvents.DELIVERY_COMPLETED, 1, TIME, ORDER_ID, assignment, driver, TIME),
                 "DeliveryCompleted", id);
+    }
+
+    @Test
+    void legacyLocationWithoutActivityStillValidates() {
+        var driver = UUID.randomUUID();
+        String legacy = """
+                {"eventId":"%s","eventType":"DriverLocationReported","schemaVersion":1,
+                 "occurredAt":"%s","driverId":"%s","latitude":40,"longitude":-73,"recordedAt":"%s"}
+                """.formatted(UUID.randomUUID(), TIME, driver, TIME);
+        var message = json.readValue(legacy, TripMessage.class);
+        message.validate(driver.toString(), true);
+        org.junit.jupiter.api.Assertions.assertNull(message.idleActivity());
     }
 
     private JsonNode roundTrip(Object event, String eventType, UUID eventId) {

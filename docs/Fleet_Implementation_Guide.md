@@ -658,9 +658,9 @@ The approved plan (1A–5A) keeps the existing sidebar and map layout, uses colo
 
 | Part | Work | Status |
 | --- | --- | --- |
-| 1 | Local admin provisioning, authentication and access checks | Locally verified. Root Maven and GitHub checks pending. |
-| 2 | Report waiting and repositioning activity and integrate Fleet state | Next |
-| 3 | Snapshot, statistics and GPS health | Planned |
+| 1 | Local admin provisioning, authentication and access checks | Maven passed (fd82d7f). GitHub CI was processing at the last update. |
+| 2 | Report waiting and repositioning activity and integrate Fleet state | Locally verified. Root Maven and CI pending. |
+| 3 | Snapshot, statistics and GPS health | Next |
 | 4 | Selected driver and active trip APIs | Planned |
 | 5 | Role-based navigation and dashboard layout | Requires frontend approval |
 | 6 | Vehicle movement and colours | Requires frontend approval |
@@ -700,6 +700,51 @@ Adjust JavaExe for your installation. Expect two PASS lines and exit code 0. The
 
 2. Expect 200 and copy `accessToken` into Authorization → Bearer Token for GET `http://localhost:8090/api/v1/admin/fleet/access`. Expect 200 and `{"allowed":true}`. Repeat on port 8082 to check Fleet directly. Use a fresh login if the token expires.
 3. Repeat both GETs with No Auth and an invalid token for 401, then with customer and dispatcher tokens for 403. Use the isolated test if no dispatcher exists locally. POST to the same path as admin should return 403. A valid admin GET confirms access only. Vehicle data arrives in Part 3.
+
+#### Stage 6A Part 2 — Driver activity reporting and Fleet state
+
+A stationary driver might be waiting, taking a break or already assigned. Fleet now combines the last reported idle activity with current work and break records. The admin snapshot API comes in Part 3. No frontend or customer discovery changes.
+
+1. Simulation's RoamingFleet captures the point, timestamp and idle activity together before handing the report to its asynchronous publisher. DriverReports adds optional `idleActivity` to the existing v1 DriverLocationReported message on `simulation.events.v1`. ROAMING means ordinary idle travel, REPOSITIONING is a deliberate repositioning leg and WAITING is a planned stop. These describe intent, not instantaneous speed. A requested break is not proof of an approved break. Breaks and active trips send no idle label. Offline drivers send no new GPS activity.
+2. TrackingListener saves the activity alongside the raw position in `tracking_db.driver_location_reports` (Flyway V4). Its transactional outbox carries the same field on DriverLocationUpdated through `tracking.events.v1`. Missing activity on legacy v1 messages is accepted. There is no second activity stream or extra polling.
+3. Fleet's TripProjection stores the activity, timestamp, coordinates and H3 cell together only for a newer simulated fix. A newer unlabelled fix clears the previous idle label. Replayed event IDs and older fixes cannot roll activity back. Fleet V12 adds `driver_locations.idle_activity`, `assignments.pickup_accepted_at` and the `fleet_driver_activity` SQL view.
+4. The view includes drivers without locations. An active claim is ASSIGNED until Tracking accepts pickup and Fleet receives DeliveryStarted for that exact active order, assignment and driver. It then reads DELIVERING. DeliveryCompleted releases the driver. With no active assignment, an unexpired Fleet break wins, followed by UNAVAILABLE, the last idle label or UNKNOWN. GPS age remains separate. A driver can be delivering with a stale position.
+5. On upgrade, let existing trips finish before switching builds. Previously consumed pickup events are not backfilled. Old positions can have UNKNOWN activity until a new report arrives. Rebuild the shared event contracts and restart all map services together. No database reset is needed.
+
+**Local evidence.** All 24 focused tests passed with zero skips (5 contracts, 11 roaming, 2 trip GPS, 4 Tracking, 2 Fleet). The database tests applied Fleet V12 and Tracking V4 to the local development databases. Isolated run fd32fe776a verified movement, break recovery and all three idle activities across a 100-driver fleet. Order 8d69d7bf-0401-4fd7-a762-ee5057269e63 remained ASSIGNED at physical pickup while Tracking was stopped. After restart a live Fleet query showed 48 ROAMING, 21 REPOSITIONING, 17 WAITING, 9 ON_BREAK, 1 DELIVERING and 4 UNKNOWN. UNKNOWN means no usable idle label, including transitions between a break and the next report. Part 3 should keep these drivers visible and calculate GPS health separately. The driver was released and resumed roaming after delivery. Replay left two notices and one summary, and the completed map stayed at delivery. One unrelated idle route request logged an invalid OSRM response. The scenario completed successfully.
+
+**Repeatable isolated test in IntelliJ**
+
+1. Use JDK 21, Docker Desktop, the existing local Auth keys and the prepared New York graph. Package current jars using root Maven clean verify. In the repository root PowerShell terminal, run
+
+```powershell
+docker compose --profile routing up -d --wait osrm
+$env:FLEET_E2E_KAFKA_PORT = '29093'
+.\infra\stage4-e2e\verify.ps1 -CheckBehaviour -JavaExe "$HOME/.jdks/openjdk-21.0.2/bin/java.exe"
+```
+
+2. Adjust the Java path if needed. Keep test ports 15433, 29093, 18080–18085 and 18090 free. The launcher starts six services, disposable PostgreSQL and Kafka, disables GPS interruptions and speeds up idle travel. Allow several minutes for movement, a natural break and a complete delivery. No admin account or frontend is required.
+3. Expect all three idle states, 100 drivers, break recovery, a pickup while Tracking is stopped, then recovery, accepted pickup, driver release and resumed roaming. Check for the final Stage 5 trip checks passed message from the shared harness. On failure inspect the printed directory under `target/stage5-e2e`.
+
+**Optional local inspection with Postman and SQL**
+
+1. Start Docker with `docker compose --profile kafka --profile routing up -d`. Use the existing IntelliJ Map configurations for Auth, Order, Fleet, Tracking, Simulation and Gateway with the usual worker profiles and shared keys. Wait for GPS reports.
+2. In Postman log in as a CUSTOMER through Gateway and send POST `http://localhost:8090/api/v1/orders` with that bearer token, Body → raw → JSON.
+
+```json
+{"pickup":{"address":"Grand Central Terminal","latitude":40.7527,"longitude":-73.9842},"delivery":{"address":"Empire State Building","latitude":40.7484,"longitude":-73.9857}}
+```
+
+3. Copy the returned id. Poll GET `http://localhost:8090/api/v1/tracking/{orderId}` with the customer token. In another terminal run `docker compose exec postgres psql -U fleet_admin -d fleet_assignment_db`. Inspect the distribution and the same order, replacing the placeholder.
+
+```sql
+SELECT activity, count(*) FROM fleet_driver_activity GROUP BY activity ORDER BY activity;
+SELECT a.driver_id, a.status, a.pickup_accepted_at, v.activity, v.recorded_at
+FROM assignments a JOIN fleet_driver_activity v USING (driver_id)
+WHERE a.order_id = '<order-id>';
+```
+
+4. Repeat the last query with `\watch 2`. The row appears after assignment, progresses to DELIVERING after pickup acceptance and shows a completed assignment with the driver's current activity after release. Short transitions can occur between samples. Stop with Ctrl+C and exit psql with `\q`. The existing admin access probe still returns only permission confirmation.
 
 **Map requirements.** The user wants a signed-in ADMIN to see the entire fleet together on a live map, including assigned, waiting, repositioning, on-break and stale vehicles. Distinguish stale last-known points and list drivers without usable positions. Use the authenticated Gateway and backend ADMIN authorization. Never expose internal service keys to the browser. Verify anonymous access returns 401 and CUSTOMER and DISPATCHER return 403 even via direct API calls. Keep customer discovery limited to eligible nearby candidates for the customer's pending order. Request explicit frontend approval before editing the UI. Existing stage numbers stay unchanged.
 

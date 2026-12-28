@@ -30,17 +30,27 @@ class TripProjection {
     public void receive(ConsumerRecord<String, String> record) {
         var event = json.readValue(record.value(), TripMessage.class);
         event.validate(record.key(), false);
-        if (DELIVERY_STARTED.equals(event.eventType())) return;
         if (db.sql("INSERT INTO processed_tracking_events(event_id) VALUES (?) ON CONFLICT DO NOTHING")
                 .param(event.eventId()).update() == 0) return;
+        if (DELIVERY_STARTED.equals(event.eventType())) {
+            db.sql("""
+                    UPDATE assignments SET pickup_accepted_at = ?
+                    WHERE id = ? AND order_id = ? AND driver_id = ? AND status = 'ACTIVE'
+                      AND pickup_accepted_at IS NULL
+                    """).param(event.acceptedAt().atOffset(ZoneOffset.UTC))
+                    .param(event.assignmentId()).param(event.orderId()).param(event.driverId()).update();
+            return;
+        }
         if (DRIVER_LOCATION_UPDATED.equals(event.eventType())) {
             db.sql("""
-                    UPDATE driver_locations l SET latitude = ?, longitude = ?, h3_cell = ?, recorded_at = ?
+                    UPDATE driver_locations l SET latitude = ?, longitude = ?, h3_cell = ?, recorded_at = ?, idle_activity = ?
                     FROM drivers d WHERE d.id = l.driver_id AND d.simulated
                     AND l.driver_id = ? AND l.recorded_at < ?
                     """).param(event.latitude()).param(event.longitude())
                     .param(DriverCells.cell(event.latitude().doubleValue(), event.longitude().doubleValue()))
-                    .param(event.recordedAt().atOffset(ZoneOffset.UTC)).param(event.driverId())
+                    .param(event.recordedAt().atOffset(ZoneOffset.UTC))
+                    .param(event.idleActivity() == null ? null : event.idleActivity().name())
+                    .param(event.driverId())
                     .param(event.recordedAt().atOffset(ZoneOffset.UTC)).update();
             return;
         }

@@ -42,12 +42,13 @@ class TrackingListener {
             if (e.recordedAt().isAfter(Instant.now().plusSeconds(5)))
                 throw new IllegalArgumentException("Future location");
             db.sql("""
-                    INSERT INTO driver_location_reports(event_id, driver_id, latitude, longitude, recorded_at)
-                    VALUES (?, ?, ?, ?, ?)
+                    INSERT INTO driver_location_reports(event_id, driver_id, latitude, longitude, recorded_at, idle_activity)
+                    VALUES (?, ?, ?, ?, ?, ?)
                     """).param(e.eventId()).param(e.driverId()).param(e.latitude()).param(e.longitude())
-                    .param(e.recordedAt().atOffset(ZoneOffset.UTC)).update();
+                    .param(e.recordedAt().atOffset(ZoneOffset.UTC))
+                    .param(e.idleActivity() == null ? null : e.idleActivity().name()).update();
             var update = new DriverLocationUpdated(UUID.randomUUID(), DRIVER_LOCATION_UPDATED, V1, Instant.now(),
-                    e.driverId(), e.latitude(), e.longitude(), e.recordedAt());
+                    e.driverId(), e.latitude(), e.longitude(), e.recordedAt(), e.idleActivity());
             enqueue(update.eventId(), e.driverId(), update);
             return;
         }

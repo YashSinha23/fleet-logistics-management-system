@@ -10,7 +10,7 @@ import static com.logisticfleet.events.FleetEvents.*;
 public record TripMessage(UUID eventId, String eventType, int schemaVersion, Instant occurredAt,
                           UUID driverId, UUID orderId, UUID assignmentId, BigDecimal latitude,
                           BigDecimal longitude, Instant recordedAt, Instant reachedAt, Instant acceptedAt,
-                          SimulatedTrip simulatedTrip) {
+                          SimulatedTrip simulatedTrip, IdleActivity idleActivity) {
     public void validate(String key, boolean raw) {
         if (eventId == null || eventType == null || schemaVersion != V1 || occurredAt == null || driverId == null)
             throw new IllegalArgumentException("Incomplete trip envelope");
@@ -21,6 +21,7 @@ public record TripMessage(UUID eventId, String eventType, int schemaVersion, Ins
             if (recordedAt == null || !driverId.toString().equals(key))
                 throw new IllegalArgumentException("Invalid driver report");
         } else {
+            if (idleActivity != null) throw new IllegalArgumentException("Idle activity requires a GPS report");
             boolean milestone = raw ? PICKUP_REACHED.equals(eventType) || DELIVERY_REACHED.equals(eventType)
                     : DELIVERY_STARTED.equals(eventType) || DELIVERY_COMPLETED.equals(eventType);
             if (!milestone || assignmentId == null || orderId == null || !orderId.toString().equals(key)

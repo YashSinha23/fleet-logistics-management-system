@@ -1,5 +1,7 @@
 package com.logisticfleet.simulationservice;
 
+import com.logisticfleet.events.FleetEvents.IdleActivity;
+
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.LoggerFactory;
@@ -118,27 +120,34 @@ class RoamingFleet {
                 var row = snapshot.rows.get(id);
                 Point point;
                 Instant recorded;
+                IdleActivity activity;
                 synchronized (this) {
                     if (recovered.contains(id)) entry.getValue().reportOnNextTick(System.nanoTime());
                     var prior = entry.getValue().activity();
                     point = entry.getValue().tick(System.nanoTime(), snapshot.requested, row != null && row.available(),
                             row != null && row.onBreak(), speed, rules.idleHeartbeatSeconds(), routes, this::route);
                     recorded = Instant.now();
+                    activity = switch (entry.getValue().activity()) {
+                        case ROAMING -> IdleActivity.ROAMING;
+                        case WAITING -> IdleActivity.WAITING;
+                        case REPOSITIONING -> IdleActivity.REPOSITIONING;
+                        case BREAK_REQUESTED, ON_BREAK -> null;
+                    };
                     if (entry.getValue().activity() != prior) {
                         log.info("Driver {} activity {}", id, entry.getValue().activity());
                     }
                 }
-                if (point != null && gps.online(id)) publisher.execute(() -> publish(id, point, recorded));
+                if (point != null && gps.online(id)) publisher.execute(() -> publish(id, point, recorded, activity));
             } catch (RuntimeException ex) {
                 log.warn("Roaming update failed for {}", id, ex);
             }
         }
     }
 
-    private void publish(UUID id, Point point, Instant recorded) {
+    private void publish(UUID id, Point point, Instant recorded, IdleActivity activity) {
         try {
             if (!gps.online(id)) return;
-            reports.send(id, point, recorded).whenComplete((result, failure) -> {
+            reports.send(id, point, recorded, activity).whenComplete((result, failure) -> {
                 if (failure != null) log.warn("Failed to publish roaming position for {}", id, failure);
             });
         } catch (RuntimeException ex) {

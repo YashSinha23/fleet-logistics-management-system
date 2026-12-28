@@ -32,11 +32,16 @@ if ($CheckBehaviour) {
         }
     } 150
     $id = ([guid]$resting.driverId).ToString()
+    Assert-Condition ((Read-Database $fleetDb "SELECT activity FROM fleet_driver_activity WHERE driver_id='$id'") -eq 'ON_BREAK') 'Break missing from Fleet activity.'
     Write-Host "PASS: waiting and repositioning observed. Driver $id is on break and unavailable."
     Wait-For 'break expiry and restored availability' {
         $drivers = Invoke-RestMethod $catalogUrl -Headers $headers
         $drivers | Where-Object { $_.driverId -eq $id -and $_.available -and -not $_.onBreak }
     } 90 | Out-Null
+    Wait-For 'all idle activities projected from Kafka' {
+        (Read-Database $fleetDb "SELECT count(*) = 100 AND count(DISTINCT activity) FILTER (WHERE activity IN ('ROAMING','WAITING','REPOSITIONING')) = 3 FROM fleet_driver_activity") -eq 't'
+    } 120 | Out-Null
+    Write-Host 'PASS: all 100 drivers present and all three idle activities projected.'
     Write-Host 'PASS: Fleet automatically restored eligibility after the break.'
 }
 if (-not $CheckGps -and -not $CheckRestart) {
@@ -61,6 +66,9 @@ if ($CheckRestart) {
     Assert-Condition ($view.trip.toPickup.Count -ge 2 -and $view.trip.toDelivery.Count -ge 2 -and
         $null -ne $view.trip.position) 'Missing map geometry or position.'
     Assert-Condition ((Read-Database tracking_db "SELECT count(*) FROM trip_milestones WHERE order_id='$orderId'") -eq '0') 'Unexpected persisted arrival.'
+    if ($CheckBehaviour) {
+        Assert-Condition ((Read-Database $fleetDb "SELECT activity FROM fleet_driver_activity WHERE order_id='$orderId'") -eq 'ASSIGNED') 'Unaccepted pickup changed Fleet activity.'
+    }
     Write-Host 'PASS: live route reached pickup while Order remained ASSIGNED. Restarting Tracking.'
     Start-App 'tracking-service' 18084 'trip-workers'
 }
@@ -71,6 +79,12 @@ Wait-For 'delivery after recovery' {
 Wait-For 'completed assignment and available driver' {
     (Read-Database $fleetDb "SELECT a.status || '|' || d.available::text FROM assignments a JOIN drivers d ON d.id=a.driver_id WHERE a.order_id='$orderId'") -eq 'COMPLETED|true'
 } | Out-Null
+if ($CheckBehaviour) {
+    Wait-For 'accepted pickup and return to idle activity' {
+        (Read-Database $fleetDb "SELECT v.activity IN ('ROAMING','REPOSITIONING','WAITING','ON_BREAK') FROM assignments a JOIN fleet_driver_activity v USING(driver_id) WHERE a.order_id='$orderId' AND a.pickup_accepted_at IS NOT NULL AND v.assignment_id IS NULL") -eq 't'
+    } 90 | Out-Null
+    Write-Host 'PASS: Fleet recorded the accepted pickup and cleared active work after delivery.'
+}
 Write-Host 'PASS: order delivered and driver released.'
 if ($CheckGps) {
     Wait-For 'the same alert to resolve' {

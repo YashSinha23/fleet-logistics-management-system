@@ -67,15 +67,18 @@ public final class FleetEvents {
     ) {
     }
 
+    // Optional on v1 GPS events. Fleet owns assignment and break state.
+    public enum IdleActivity { ROAMING, WAITING, REPOSITIONING }
+
     public record DriverLocationReported(
             UUID eventId, String eventType, int schemaVersion, Instant occurredAt,
-            UUID driverId, BigDecimal latitude, BigDecimal longitude, Instant recordedAt
+            UUID driverId, BigDecimal latitude, BigDecimal longitude, Instant recordedAt, IdleActivity idleActivity
     ) {
     }
 
     public record DriverLocationUpdated(
             UUID eventId, String eventType, int schemaVersion, Instant occurredAt,
-            UUID driverId, BigDecimal latitude, BigDecimal longitude, Instant recordedAt
+            UUID driverId, BigDecimal latitude, BigDecimal longitude, Instant recordedAt, IdleActivity idleActivity
     ) {
     }
 
