@@ -14,10 +14,62 @@ const trip = {
   route: { toPickup: [a,b], toDelivery: [b,c], roadMeters: 1200 },
 }
 
-async function run(width) {
-  const page = await browser.newPage({ viewport: { width, height: 850 }, reducedMotion: 'reduce' })
+async function checkSheet(page) {
+  const client = await page.context().newCDPSession(page)
+  async function swipe(y, end) {
+    const send = (type, top) => client.send('Input.dispatchTouchEvent', {
+      type, touchPoints: top == null ? [] : [{ x: 100, y: top }],
+    })
+    await send('touchStart', y)
+    for (let i = 1; i <= 6; i++) await send('touchMove', y + (end - y) * i / 6)
+    await send('touchEnd')
+    await page.waitForTimeout(450)
+  }
+  const map = page.getByLabel('Manhattan fleet map')
+  const card = page.locator('aside')
+  await swipe(120, 230)
+  assert.equal((await map.boundingBox()).height, 650)
+  assert.equal(await card.isVisible(), false)
+  await swipe(230, 120)
+  assert.equal((await card.boundingBox()).height, 297.5)
+  const heading = page.locator('aside h1')
+  const startY = (await heading.boundingBox()).y
+  await swipe(540, 400)
+  assert((await heading.boundingBox()).y < startY)
+  assert.equal((await card.boundingBox()).height, 297.5)
+  assert(await map.isVisible())
+  await swipe(455, 610)
+  assert.equal((await card.boundingBox()).height, 297.5)
+  await swipe(385, 210)
+  assert.equal((await card.boundingBox()).height, 650)
+  assert.equal(await map.isVisible(), false)
+  const signOut = page.getByText('Sign out')
+  const header = await signOut.boundingBox()
+  const title = page.locator('aside h1')
+  const initial = await title.boundingBox()
+  await swipe(460, 200)
+  assert((await title.boundingBox()).y < initial.y)
+  assert.deepEqual(await signOut.boundingBox(), header)
+  await page.getByLabel('Search drivers').fill('Anna')
+  assert.equal(await page.locator('aside li').count(), 1)
+  assert.equal(await page.locator('[data-view="stats"]').count(), 1)
+  assert.equal(await map.isVisible(), false)
+  await page.getByLabel('Search drivers').blur()
+  await swipe(30, 160)
+  await swipe(120, 230)
+  await page.locator('.leaflet-marker-icon[title^="Anna"]').tap()
+  await page.getByText('Grand Central').waitFor()
+  await page.waitForTimeout(380)
+  assert.equal((await card.boundingBox()).height, 297.5)
+  assert.equal(await page.evaluate(() => scrollY), 0)
+  console.log('PASS touch map, split, scrolling stats, fixed header and marker tap')
+}
+
+async function run(width, recovery = false, touch = false) {
+  const page = await browser.newPage({ viewport: { width, height: touch ? 650 : 850 }, hasTouch: touch, isMobile: touch, reducedMotion: touch ? 'no-preference' : 'reduce' })
   page.setDefaultTimeout(8000)
   const errors = []
+  let requests = 0, tripCalls = 0, deny = false, held = false
   let active = true, stale = false, delayed = false, moved = false, pending
   const gate = new Promise(resolve => { pending = resolve })
   page.on('pageerror', e => errors.push(e.message))
@@ -27,6 +79,14 @@ async function run(width) {
     if (path.startsWith('/tile/')) return route.fulfill({ body: Buffer.alloc(0) })
     if (!path.startsWith('/api/')) return route.fulfill({ path: dist + (path === '/' ? '/index.html' : path) })
     if (path.endsWith('/login')) return reply({ accessToken: token })
+    requests++
+    if (recovery && path.endsWith('/fleet') && requests > 1) {
+      held = true
+      await gate
+    }
+    if (deny && path.endsWith(width < 500 ? '/alpha' : '/alpha/trip')) {
+      return route.fulfill({ status: width < 500 ? 401 : 403 })
+    }
     const drivers = [
       { driverId: 'alpha', displayName: 'Anna', activity: active ? 'ASSIGNED' : 'WAITING',
         gpsHealth: stale ? 'STALE' : 'FRESH', position: { ...(moved ? b : a), recordedAt: new Date().toISOString() } },
@@ -36,6 +96,7 @@ async function run(width) {
     if (path.endsWith('/fleet')) return reply({ drivers, asOf: new Date().toISOString(), totalDrivers: 2,
       byActivity: { ASSIGNED: +active, WAITING: active ? 1 : 2 }, byGpsHealth: { FRESH: stale ? 1 : 2, STALE: +stale } })
     if (path.endsWith('/alpha/trip')) {
+      if (recovery && ++tripCalls === 2) return route.fulfill({ status: 503 })
       if (delayed) await gate
       return reply(trip)
     }
@@ -51,6 +112,13 @@ async function run(width) {
   await page.fill('[name=email]', 'admin@example.test')
   await page.fill('[name=password]', 'Examplepass123!')
   await button('Sign in').click()
+  if (touch) {
+    await pin('Anna').waitFor()
+    await checkSheet(page)
+    assert.deepEqual(errors, [])
+    await page.close()
+    return
+  }
   const search = page.getByLabel('Search drivers')
   await search.fill('ALPH')
   await pin('Ben').waitFor({ state: 'detached' })
@@ -62,6 +130,27 @@ async function run(width) {
   await button('Show route').click()
   await pin('Pickup').waitFor()
   await pin('Delivery').waitFor()
+  if (recovery) {
+    await see('Details unavailable. Retrying…')
+    await pin('Delivery').waitFor({ state: 'detached' })
+    await see('Grand Central')
+    await pin('Delivery').waitFor()
+    assert(held, 'A fleet refresh should be in flight')
+    deny = true
+    await see(width < 500 ? 'Session expired. Sign in again.' : 'This account cannot perform that action.')
+    const stopped = requests
+    pending()
+    await page.waitForTimeout(2500)
+    assert.equal(requests, stopped)
+    assert.equal(await page.locator('.leaflet-marker-icon, .leaflet-overlay-pane path, aside li').count(), 0)
+    assert.doesNotMatch(await page.locator('aside').innerText(), /Anna|Grand Central|NY-alpha/)
+    await button('Sign out').click()
+    await see('Track a delivery')
+    assert.deepEqual(errors, [])
+    await page.close()
+    console.log(width, 'PASS trip recovery, access revocation, late snapshot and polling shutdown')
+    return
+  }
   await button('Hide route').click()
   await pin('Delivery').waitFor({ state: 'detached' })
   await button('Show route').click()
@@ -109,7 +198,9 @@ async function run(width) {
 }
 
 try {
-  await Promise.all([320, 390, 768, 1440].map(run))
+  await run(390, false, true)
+  await Promise.all([320, 390, 768, 1440].map(width => run(width)))
+  await Promise.all([run(320, true), run(1440, true)])
 } finally {
   await browser.close()
 }

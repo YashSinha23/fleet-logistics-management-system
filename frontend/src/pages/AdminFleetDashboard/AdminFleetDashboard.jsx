@@ -1,3 +1,4 @@
+import useFleetSheet from './useFleetSheet'
 import DriverDetails from '../../features/adminFleet/DriverDetails/DriverDetails'
 import { filterDrivers, useSelectedDriver } from '../../features/adminFleet/useSelectedDriver'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
@@ -81,20 +82,23 @@ function FleetOverview({ snapshot, drivers, filters, change, select, fit, delaye
 }
 
 export default function AdminFleetDashboard({ token, logout }) {
-  const { snapshot, error } = useAdminFleet(token)
+  const { view, setView, body, gestures } = useFleetSheet()
+  const { snapshot, error, denyAccess } = useAdminFleet(token)
   const [filters, setFilters] = useState({ query: '', activity: '', gps: '' })
   const [id, setId] = useState(null)
   const [follow, setFollow] = useState(false)
   const [routeId, setRouteId] = useState(null)
   const [fitRequest, setFitRequest] = useState(0)
   const selected = snapshot?.drivers.find(d => d.driverId === id)
-  const selection = useSelectedDriver(token, selected?.driverId)
+  const selection = useSelectedDriver(token, selected?.driverId, denyAccess)
   const stopFollow = useCallback(() => setFollow(false), [])
   const select = useCallback(next => {
+    if (next) setView('split')
+    if (body.current) body.current.scrollTop = 0
     setId(next)
     setFollow(false)
     setRouteId(null)
-  }, [])
+  }, [setView, body])
   const fit = () => {
     setFollow(false)
     setFitRequest(n => n + 1)
@@ -109,34 +113,40 @@ export default function AdminFleetDashboard({ token, logout }) {
   const shownTrip = trip?.routeStatus === 'READY' && trip.assignment.assignmentId === routeId ? trip : null
 
   useEffect(() => {
+    if (error && !snapshot) setView('split')
     if (!fresh) setFollow(false)
     if (id && !selected) select(null)
-  }, [id, selected, fresh, select])
+  }, [id, selected, fresh, select, error, snapshot, setView])
 
   return (
-    <>
+    <div className={styles.dashboard} data-view={view} {...gestures}>
       <Sidebar>
+        <button className={styles.handle} aria-label={view === 'stats' ? 'Restore split view' : 'Expand fleet overview'}
+          onClick={() => setView(view === 'stats' ? 'split' : 'stats')} />
         <div className={styles.top}>
           <small>FLEET OVERVIEW</small>
           <SidebarLink onClick={logout}>Sign out</SidebarLink>
         </div>
-        {error && <p role="alert">{error}</p>}
-        {!error && !snapshot && <p role="status">Loading fleet…</p>}
-        {selected ? (
-          <DriverDetails driver={selected} selection={selection} back={() => { select(null); fit() }}
-            following={follow && fresh} toggleFollow={() => setFollow(value => !value)}
-            showing={Boolean(shownTrip)} toggleRoute={() => {
-              setFollow(false)
-              setRouteId(shownTrip ? null : trip.assignment.assignmentId)
-            }} />
-        ) : snapshot && (
-          <FleetOverview snapshot={snapshot} drivers={drivers} delayed={Boolean(error)}
-            filters={filters} select={select} fit={fit}
-            change={(key, value) => { setFilters({ ...filters, [key]: value }); fit() }} />
-        )}
+        <div ref={body} className={styles.body}>
+          {error && <p role="alert">{error}</p>}
+          {!error && !snapshot && <p role="status">Loading fleet…</p>}
+          {selected ? (
+            <DriverDetails driver={selected} selection={selection} back={() => { select(null); fit() }}
+              following={follow && fresh} toggleFollow={() => { setView('split'); setFollow(value => !value) }}
+              showing={Boolean(shownTrip)} toggleRoute={() => {
+                setFollow(false)
+                setView('split')
+                setRouteId(shownTrip ? null : trip.assignment.assignmentId)
+              }} />
+          ) : snapshot && (
+            <FleetOverview snapshot={snapshot} drivers={drivers} delayed={Boolean(error)}
+              filters={filters} select={select} fit={() => { setView('split'); fit() }}
+              change={(key, value) => { setFilters({ ...filters, [key]: value }); fit() }} />
+          )}
+        </div>
       </Sidebar>
       <FleetMap overview drivers={drivers} selectedId={selected?.driverId} onSelect={select}
         following={follow && fresh} onDrag={stopFollow} shownTrip={shownTrip} fitRequest={fitRequest} />
-    </>
+    </div>
   )
 }

@@ -14,7 +14,7 @@ export function matchesAssignment(id, details, trip) {
     trip.assignment.orderId === details.assignment.orderId)
 }
 
-export function useSelectedDriver(token, id) {
+export function useSelectedDriver(token, id, denyAccess) {
   const [state, setState] = useState(null)
   useEffect(() => {
     setState(null)
@@ -38,8 +38,12 @@ export function useSelectedDriver(token, id) {
         }
       } catch (err) {
         if (signal.aborted) return
-        if ([401, 403, 404].includes(err.code)) {
-          setState({ id, error: err.code === 404 ? 'Driver no longer available.' : err.message })
+        if (err.code === 401 || err.code === 403) {
+          denyAccess(err.message)
+          return
+        }
+        if (err.code === 404) {
+          setState({ id, error: 'Driver no longer available.' })
           return
         }
         setState(err.code === 409 ? { id, error: 'Assignment changed. Refreshing…' } :
@@ -52,6 +56,6 @@ export function useSelectedDriver(token, id) {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [token, id])
+  }, [token, id, denyAccess])
   return state?.id === id ? state : null
 }

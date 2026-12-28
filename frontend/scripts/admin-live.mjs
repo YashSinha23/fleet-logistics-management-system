@@ -43,8 +43,18 @@ try {
     await page.locator('.leaflet-marker-icon[data-state]').first().waitFor()
     assert.equal(await page.locator('.leaflet-marker-icon[data-state]').count(), 98)
     assert.equal(await page.locator('.leaflet-marker-icon[data-state="STALE"]').count(), 2)
-    const refresh = await page.waitForResponse('**/api/v1/admin/fleet', { timeout: 6000 })
-    assert.equal(refresh.status(), 200)
+    const samples = []
+    for (let i = 0; i < 5; i++) {
+      const refresh = await page.waitForResponse('**/api/v1/admin/fleet', { timeout: 6000 })
+      assert.equal(refresh.status(), 200)
+      const body = await refresh.body()
+      const { asOf } = JSON.parse(body)
+      await page.waitForFunction(time => document.querySelector('aside time')?.dateTime === time, asOf)
+      assert.equal(await page.locator('aside li').count(), 100)
+      assert.equal(await page.locator('.leaflet-marker-icon[data-state]').count(), 98)
+      samples.push({ bytes: body.length, ms: Math.round(refresh.request().timing().responseEnd) })
+    }
+    console.log('Fleet refresh samples (decoded bytes and HTTP duration)', samples)
     await page.getByLabel('Filter GPS').selectOption('STALE')
     await page.waitForFunction(() => document.querySelectorAll('.leaflet-marker-icon[data-state]').length === 2)
     await page.getByLabel('Filter GPS').selectOption('NO_POSITION')

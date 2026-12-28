@@ -82,8 +82,61 @@
 .list [data-health='STALE'] {
   color: var(--color-error);
 }
+.dashboard, .body { display: contents; }
+.dashboard aside .handle { display: none; }
+
 @media (max-width: 750px) {
-  .list {
-    max-height: 44dvh;
+  .dashboard {
+    position: fixed;
+    inset: 55px 0 0;
+    display: block;
+    overflow: hidden;
+    background: white;
+    transition: top 280ms ease;
   }
+  .dashboard:not([data-view='split']) { top: 0; }
+  .dashboard > section {
+    min-height: 0;
+    height: 50%;
+    transition: height 280ms ease;
+  }
+  .dashboard[data-view='map'] > section { height: 100%; }
+  .dashboard > aside {
+    position: absolute;
+    inset: 50% 0 0;
+    z-index: 1100;
+    padding: 0;
+    overflow: hidden;
+    transition: top 280ms ease, visibility 280ms;
+  }
+  .dashboard[data-view='map'] > aside { top: 100%; visibility: hidden; }
+  .dashboard[data-view='stats'] > aside { top: 0; }
+  .dashboard[data-view='stats'] > section { visibility: hidden; transition: visibility 280ms; }
+  .dashboard aside .handle {
+    display: grid;
+    place-items: center;
+    flex: none;
+    background: transparent;
+    padding: 8px;
+    touch-action: none;
+  }
+  .handle::after {
+    content: '';
+    width: 38px;
+    height: 4px;
+    border-radius: 4px;
+    background: #c3cecb;
+  }
+  .dashboard > aside > .top { padding: 0 20px; touch-action: none; }
+  .body {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    flex: 1;
+    padding: 0 20px calc(16px + env(safe-area-inset-bottom));
+  }
+  .list { max-height: none; overflow: visible; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dashboard, .dashboard > aside, .dashboard > section { transition: none !important; }
 }

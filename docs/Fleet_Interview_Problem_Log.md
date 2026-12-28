@@ -67,3 +67,11 @@ Run 41f0ae79bc returned 100 unique drivers. The work breakdown was 96 waiting, 2
 In React, useSelectedDriver scopes the timer and AbortController to the selected ID. Changing drivers aborts the previous request. After each awaited read the hook checks cancellation, and rendering also checks the current driver ID. A trip must match the driver's order and assignment IDs before the map can display it.
 
 **Evidence.** In frontend/scripts/selection-regression.mjs we deliberately held Anna's trip response, selected Ben from the map and released the delayed response. Ben's registration and idle state stayed visible and Anna's destination was absent. This passed at 320, 390, 768 and 1440 px. The test reproduces a timing risk in a controlled browser fixture.
+
+## Stage 6A Part 8 | Access expires while a fleet refresh is in flight
+
+**Problem.** Driver details and fleet positions refresh independently. The detail loop used to stop on a denial while the overview could continue showing driver locations. Clearing the screen alone would still let an older successful fleet response repopulate it.
+
+**Fix.** Route any admin 401 or 403 through one handler. Abort the pending fleet fetch and clear the snapshot so the selected driver and route disappear. Check cancellation before starting another scheduled read and after awaiting the response. Keep temporary failures retryable. The services still authorize every request.
+
+**Evidence.** Chrome held a snapshot while a driver read returned 401 on mobile and a trip read returned 403 on desktop. After releasing the snapshot, the dashboard stayed empty for longer than a polling interval with no new reads. A separate 503 in the same sequence recovered automatically. These were controlled browser tests.

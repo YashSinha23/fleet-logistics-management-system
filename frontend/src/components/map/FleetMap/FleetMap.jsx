@@ -36,7 +36,7 @@ export default function FleetMap({ order, trip, candidates, overview = false, dr
       .addTo(map)
     L.control.zoom({ position: 'topright' }).addTo(map)
     const observer = new ResizeObserver(() => {
-      map.invalidateSize({ pan: false })
+      map.invalidateSize({ pan: overview })
       fit.current?.()
     })
     observer.observe(host.current)

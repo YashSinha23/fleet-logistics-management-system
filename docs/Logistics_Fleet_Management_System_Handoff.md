@@ -229,8 +229,8 @@ The approved plan (1A–5A) keeps the existing sidebar and map layout, uses colo
 | 4 | Selected driver and active trip APIs | Maven passed (bea9ad6). CI was processing at the last update. |
 | 5 | Role-based navigation and dashboard layout | Locally verified (89f2fd4). Root Maven and CI results unconfirmed. |
 | 6 | Vehicle movement and colours | Maven passed. CI was processing at the last update. |
-| 7 | Search, filters, selection, routes and follow mode | Approved and verified locally. Root Maven and CI pending. |
-| 8 | Responsive layout, failure recovery, security and performance checks | Next. Ask before frontend edits. |
+| 7 | Search, filters, selection, routes and follow mode | Maven passed. CI was processing at the last update. |
+| 8 | Responsive layout, failure recovery, security and performance checks | Verified locally. Root Maven and CI pending. |
 
 #### Stage 6A Part 1 — Admin access
 
@@ -333,6 +333,26 @@ Show route fits pickup A, delivery B and both coloured OSRM legs. Hide route rem
 
 See [Part 7 testing](Fleet_Implementation_Guide.md#stage-6a-part-7--search-selection-routes-and-follow-mode).
 
+#### Stage 6A Part 8 — Dashboard recovery and verification
+
+The existing dashboard has two polling loops. A 401 or 403 from the snapshot, driver or trip now ends both. AdminFleetDashboard passes useAdminFleet's denyAccess callback to useSelectedDriver. It aborts the snapshot request and clears the fleet, which removes the selection, stops follow and removes the route. A queued refresh checks cancellation before fetching. The error and Sign out remain available. Sign out and sign back in to resume.
+
+A temporary snapshot failure keeps the last successful snapshot with a warning. A trip 503 hides the route and stops until a matching trip returns. Both loops retry two seconds after a transient failure. A missing driver (404) stops only the detail loop.
+
+**Local results.** All 18 Node tests and the Vite production build passed. Chrome checked the customer flow, overview and selection at widths of 320, 390, 768 and 1440 px. At 320 and 1440 px the selection fixture also recovered from a trip 503, then held a fleet response across a driver 401 or trip 403. Releasing it restored no markers, route, names or addresses and triggered no further requests over 2.5 seconds.
+
+Signed run 963e28967a verified Gateway and Fleet role restrictions, read-only access and login after bootstrap removal. Five successive snapshots each returned 23,280 decoded bytes and took 48, 45, 32, 25 and 26 ms in Chrome (median 32 ms). Each updated timestamp had 100 rows and 98 markers, including two stale vehicles. Two drivers lacked positions. These local HTTP timings exclude rendering. The fixture used fixed positions and blank tiles. It measures neither animation speed nor production capacity.
+
+See [Part 8 testing](Fleet_Implementation_Guide.md#stage-6a-part-8--dashboard-recovery-and-verification).
+
+#### Mobile admin map and stats card
+
+At widths up to 750 px the admin dashboard divides the area below the brand header equally. A quick downward swipe on the map opens a full-screen map. Swipe up there to restore the card or tap a vehicle to open that driver's details in the lower half. Use slower or diagonal drags to pan. A vertical swipe can also move the underlying Leaflet map.
+
+Swipe up from the handle or Fleet overview header, or tap the handle, for full-screen stats. Swiping the contents scrolls inside the card in either view without resizing it. Fleet overview and Sign out stay fixed above one scrolling area for counts, filters and drivers. Search keeps stats expanded. Swipe down on the header or tap the handle to return to split view. Fit fleet, Follow driver and Show route also reveal the map. The slide takes 280 ms unless reduced motion is enabled.
+
+AdminFleetDashboard uses useFleetSheet for touch handling and CSS Modules for layout. The map stays mounted and Leaflet preserves the centre during admin resizing. To repeat the Chrome touch check, run `npm run test:admin` in frontend. The 390 × 650 emulation verified map expansion and restoration, full stats, pinned header during scrolling, filtering and tapping a driver to reopen details. The browser fixture uses simulated API responses. Physical phone and Safari behaviour remain unverified.
+
 **Map requirements.** The user wants a signed-in ADMIN to see the entire fleet together on a live map, including assigned, waiting, repositioning, on-break and stale vehicles. Distinguish stale last-known points and list drivers without usable positions. Use the authenticated Gateway and backend ADMIN authorization. Never expose internal service keys to the browser. Verify anonymous access returns 401 and CUSTOMER and DISPATCHER return 403 even via direct API calls. Keep customer discovery limited to eligible nearby candidates for the customer's pending order. Request explicit frontend approval before editing the UI. Existing stage numbers stay unchanged.
 
 The learning sequence is: PostgreSQL transactions/locking, Docker/Compose, Kafka/consumer groups/outbox, resilience/idempotency, Redis, Python ML tools, then Kubernetes and observability. Teach these with project-specific examples as each stage requires them.
@@ -352,7 +372,7 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Next — confirm outstanding checks and plan Stage 6A Part 8, final responsive, recovery, security and performance verification. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+**Next — confirm outstanding checks and plan Stage 7, Redis and resilience. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
 
 ### Stage 6 Part 10 — Burst verification
 
@@ -1085,4 +1105,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed Maven with CI processing. Part 5 passed local checks. Part 6 passed Maven with CI processing. Part 7 passed local checks. Part 8 and Stages 7–15 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed Maven with CI processing. Part 5 passed local checks. Part 6 passed Maven with CI processing. Part 7 passed Maven with CI processing. Part 8 passed local checks. All eight Stage 6A parts are implemented. Stages 7–15 are pending.

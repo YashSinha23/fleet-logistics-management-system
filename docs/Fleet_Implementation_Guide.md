@@ -664,8 +664,8 @@ The approved plan (1A–5A) keeps the existing sidebar and map layout, uses colo
 | 4 | Selected driver and active trip APIs | Maven passed (bea9ad6). CI was processing at the last update. |
 | 5 | Role-based navigation and dashboard layout | Locally verified (89f2fd4). Root Maven and CI results unconfirmed. |
 | 6 | Vehicle movement and colours | Maven passed. CI was processing at the last update. |
-| 7 | Search, filters, selection, routes and follow mode | Approved and verified locally. Root Maven and CI pending. |
-| 8 | Responsive layout, failure recovery, security and performance checks | Next. Ask before frontend edits. |
+| 7 | Search, filters, selection, routes and follow mode | Maven passed. CI was processing at the last update. |
+| 8 | Responsive layout, failure recovery, security and performance checks | Verified locally. Root Maven and CI pending. |
 
 #### Stage 6A Part 1 — Admin access
 
@@ -902,6 +902,49 @@ try {
 ```
 
 The first scenario uses fixed fleet data. The second opens the admin UI during the simulated pickup wait after restart. Both use temporary accounts and stop only their own services.
+
+#### Stage 6A Part 8 — Dashboard recovery and verification
+
+The existing dashboard has two polling loops. A 401 or 403 from the snapshot, driver or trip now ends both. AdminFleetDashboard passes useAdminFleet's denyAccess callback to useSelectedDriver. It aborts the snapshot request and clears the fleet, which removes the selection, stops follow and removes the route. A queued refresh checks cancellation before fetching. The error and Sign out remain available. Sign out and sign back in to resume.
+
+A temporary snapshot failure keeps the last successful snapshot with a warning. A trip 503 hides the route and stops until a matching trip returns. Both loops retry two seconds after a transient failure. A missing driver (404) stops only the detail loop.
+
+**Local results.** All 18 Node tests and the Vite production build passed. Chrome checked the customer flow, overview and selection at widths of 320, 390, 768 and 1440 px. At 320 and 1440 px the selection fixture also recovered from a trip 503, then held a fleet response across a driver 401 or trip 403. Releasing it restored no markers, route, names or addresses and triggered no further requests over 2.5 seconds.
+
+Signed run 963e28967a verified Gateway and Fleet role restrictions, read-only access and login after bootstrap removal. Five successive snapshots each returned 23,280 decoded bytes and took 48, 45, 32, 25 and 26 ms in Chrome (median 32 ms). Each updated timestamp had 100 rows and 98 markers, including two stale vehicles. Two drivers lacked positions. These local HTTP timings exclude rendering. The fixture used fixed positions and blank tiles. It measures neither animation speed nor production capacity.
+
+**Repeat the checks**
+
+1. With dependencies and Chrome installed, open PowerShell at the repository root. Run the following commands to test the helpers and both dashboards. The browser suites build the production bundle and simulate API responses.
+
+```powershell
+Set-Location frontend
+npm test
+npm run test:admin
+npm run test:search
+Set-Location ..
+```
+
+2. With Docker Desktop running and service jars built, run the signed check from the root. Adjust the Java 21 path if needed. This uses disposable accounts and PostgreSQL and prints the five samples. Expect anonymous and invalid credentials to fail, CUSTOMER and DISPATCHER reads to fail, ADMIN reads to succeed and admin writes to fail.
+
+```powershell
+$env:FLEET_E2E_ADMIN_UI = '1'
+try {
+    & .\infra\stage4-e2e\verify.ps1 -CheckAdmin -JavaExe "$HOME/.jdks/openjdk-21.0.2/bin/java.exe"
+} finally {
+    Remove-Item Env:FLEET_E2E_ADMIN_UI
+}
+```
+
+3. For a manual check, run the usual local stack and Vite, sign in as ADMIN and select a vehicle. In Chrome DevTools Network, switch to Offline for a polling cycle. Expect a retry warning. Restore network access and watch the timestamp resume after returning to the overview. Sign out and log in as a customer. Confirm the delivery view opens without fleet controls. The automated selection fixture covers denial and delayed responses without changing account permissions.
+
+#### Mobile admin map and stats card
+
+At widths up to 750 px the admin dashboard divides the area below the brand header equally. A quick downward swipe on the map opens a full-screen map. Swipe up there to restore the card or tap a vehicle to open that driver's details in the lower half. Use slower or diagonal drags to pan. A vertical swipe can also move the underlying Leaflet map.
+
+Swipe up from the handle or Fleet overview header, or tap the handle, for full-screen stats. Swiping the contents scrolls inside the card in either view without resizing it. Fleet overview and Sign out stay fixed above one scrolling area for counts, filters and drivers. Search keeps stats expanded. Swipe down on the header or tap the handle to return to split view. Fit fleet, Follow driver and Show route also reveal the map. The slide takes 280 ms unless reduced motion is enabled.
+
+AdminFleetDashboard uses useFleetSheet for touch handling and CSS Modules for layout. The map stays mounted and Leaflet preserves the centre during admin resizing. To repeat the Chrome touch check, run `npm run test:admin` in frontend. The 390 × 650 emulation verified map expansion and restoration, full stats, pinned header during scrolling, filtering and tapping a driver to reopen details. The browser fixture uses simulated API responses. Physical phone and Safari behaviour remain unverified.
 
 **Map requirements.** The user wants a signed-in ADMIN to see the entire fleet together on a live map, including assigned, waiting, repositioning, on-break and stale vehicles. Distinguish stale last-known points and list drivers without usable positions. Use the authenticated Gateway and backend ADMIN authorization. Never expose internal service keys to the browser. Verify anonymous access returns 401 and CUSTOMER and DISPATCHER return 403 even via direct API calls. Keep customer discovery limited to eligible nearby candidates for the customer's pending order. Request explicit frontend approval before editing the UI. Existing stage numbers stay unchanged.
 
