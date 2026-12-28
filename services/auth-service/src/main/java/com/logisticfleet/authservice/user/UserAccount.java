@@ -44,6 +44,11 @@ public class UserAccount {
     }
 
     public UserAccount(String email, String passwordHash) {
+        this(email, passwordHash, null);
+    }
+
+    public UserAccount(String email, String passwordHash, String fullName) {
+        this.fullName = fullName;
         this.id = UUID.randomUUID();
         this.email = email;
         this.passwordHash = passwordHash;

@@ -34,7 +34,8 @@ public class RegistrationService {
 
         UserAccount account = new UserAccount(
                 request.email(),
-                passwordEncoder.encode(request.password()));
+                passwordEncoder.encode(request.password()),
+                request.fullName());
 
         try {
             UserAccount saved = users.saveAndFlush(account);

@@ -2,9 +2,9 @@
 
 **Roadmap approved 2026-12-28**
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 7.1. Some historical verification results remain outstanding. Wait for owner approval before Stage 7.2, registration with full name. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 7.2. Some historical verification results remain outstanding. Wait for owner approval before Stage 7.3, automatic sign-in. Ask before editing frontend files.
 
-**Counting progress.** 56 parts implemented through 7.1. The remaining 66 MVP parts, 40 AI parts and 26 Portfolio V1 parts bring the total to 188 through Stage 20. Counts describe scope, not test sign-off or estimated effort.
+**Counting progress.** 57 parts implemented through 7.2. The remaining 65 MVP parts, 40 AI parts and 26 Portfolio V1 parts bring the total to 188 through Stage 20. Counts describe scope, not test sign-off or estimated effort.
 
 **Status:** Stage 5 Part 8 passed locally. Its root Maven and CI confirmation is unrecorded. The user confirmed Stage 6 Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. The user confirmed Part 7 Maven passed (5e9d962) with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
@@ -119,7 +119,7 @@ Keep raw order coordinates as the source of truth. Do **not** store an H3 cell i
 
 ### Stage 2 Part 2 human authentication contract — locked on 2026-12-08
 
-- `POST /api/v1/auth/register` accepts email and password only, trims/normalizes email, always creates a `CUSTOMER`, and returns `201 Created` with ID, email, and role but never the password hash or access token. Public callers cannot choose `DISPATCHER` or `ADMIN`.
+- `POST /api/v1/auth/register` requires fullName, email and password, trims/normalizes email, always creates a `CUSTOMER`, and returns `201 Created` with ID, email, and role but never the password hash or access token. Public callers cannot choose `DISPATCHER` or `ADMIN`.
 - `POST /api/v1/auth/login` accepts email and password and returns `200 OK` with an access token, `Bearer` token type, and expiry. Unknown email, wrong password, and disabled account share the same generic `401 Unauthorized` response. Invalid request data returns `400 Bad Request`; duplicate email returns `409 Conflict`.
 - Store only a one-way adaptive password hash using Spring Security `PasswordEncoder`, initially bcrypt through `DelegatingPasswordEncoder`. Never log or return raw passwords or stored hashes.
 - Auth signs RS256 access JWTs using a private key that is not committed. Gateway and protected services verify with the public key. A public JWKS endpoint exposes only public keys. Tokens include UUID user ID in `sub`, role, issuer, issue time, expiry, audience, and key ID. Initial access-token lifetime is **30 minutes**. No refresh token in the first slice; users log in again after expiry. Detailed issuer/audience strings and key-file wiring are implementation settings, not changes to this contract.
@@ -401,13 +401,29 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 Auth owns the name in auth_db. Flyway applies V2__add_customer_full_name.sql after V1. The nullable users.full_name column stores up to 150 characters. NULL means no name supplied. The ck_users_full_name_nonblank constraint rejects empty strings and values consisting only of PostgreSQL whitespace. UserAccount.getFullName() reads the JPA mapping. No phone, completion flag, backfill, JWT or API changes.
 
-An existing customer can still sign in without a name. Registration leaves the name unset until 7.2. Existing customers will complete missing details before booking in 7.5. Admin and dispatcher onboarding stays unchanged (R24–R27, R39).
+An existing customer can still sign in without a name. As of 7.2, public registration requires a name. Existing customers will complete missing details before booking in 7.5. Admin and dispatcher onboarding stays unchanged (R24–R27, R39).
 
-**Local verification.** With Java 21, Compose PostgreSQL, local credentials and Auth keys, run `mvn -pl services/auth-service test` from the repository root. All 11 tests passed with zero failures, errors or skips. CustomerProfileTests creates a disposable schema, applies V1, inserts all three roles, upgrades to V2, compares every original field and checks that a repeat migration applies nothing. The test drops its schema afterward. Transactional cases cover NULL, a 150-character international name, 151 characters, empty strings, spaces and mixed whitespace. Existing Auth flow and admin tests passed. Local auth_db retains V2. Root verification and CI await owner confirmation.
+**Local verification.** With Java 21, Compose PostgreSQL, local credentials and Auth keys, run `mvn -pl services/auth-service test` from the repository root. All 11 tests passed with zero failures, errors or skips. CustomerProfileTests creates a disposable schema, applies V1, inserts all three roles, upgrades to V2, compares every original field and checks that a repeat migration applies nothing. The test drops its schema afterward. Transactional cases cover NULL, a 150-character international name, 151 characters, empty strings, spaces and mixed whitespace. Existing Auth flow and admin tests passed. Local auth_db retains V2. Root verification passed at 5c78c06. CI was processing.
+
+## Stage 7 Part 2 — Customer registration
+
+RegisterRequest strips outer whitespace from fullName before @NotBlank and @Size(max = 150) validation. RegistrationService passes it to UserAccount for storage in auth_db.users.full_name. Existing accounts retain nullable names. LocalAdminProvisioning validates its own credentials without a customer name. No new migration or token changes. The four Stage 4 and 6 PowerShell registration calls add a name only to signup.
+
+**Manual check.** Start Compose PostgreSQL, Auth with local keys and database credentials, then Gateway. In Postman use No Auth, raw JSON and Content-Type application/json. POST http://127.0.0.1:8090/api/v1/auth/register with a fresh test email.
+
+```json
+{"fullName":"  María Rivera  ","email":"s7p2@example.test","password":"ExamplePassphrase123!"}
+```
+
+Expect 201 with id, normalized email and CUSTOMER role. Check the trimmed name with `SELECT full_name, role FROM users WHERE email = 's7p2@example.test';` in auth_db. Repeat for 409. Omit fullName or use null, blank or 151 letters with a fresh email for 400 and no row. POST /api/v1/auth/login with only email and password for 200 and a token. Manual registration persists a customer. Automated tests roll back.
+
+**Integration checkpoint.** The React signup form still sends only credentials and receives 400 until updated. Existing login remains available. Recommend integrating signup and automatic sign-in together after 7.3 with explicit owner approval.
+
+**Evidence.** Owner confirmed 7.1 root Maven passed and pushed 5c78c06. CI was processing. For 7.2, Java 21 offline Auth module tests passed 17/17, including six CustomerRegistrationTests using MockMvc with Spring Security and PostgreSQL. These cover invalid names, trimmed international input at the limit, duplicate protection and attempted role selection. Four edited scripts passed syntax checks. Gateway and full end-to-end runs were not performed. Root verification and CI await the owner.
 
 ## 9. Exact resume point
 
-**Next — await approval for Stage 7.2. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+**Next — await approval for Stage 7.3. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
 
 ### Stage 6 Part 10 — Burst verification
 
@@ -1012,7 +1028,7 @@ Expect one matching row in each result with the same trip_id and SIMULATED prove
 | Simulation | 8085 | trip-workers (includes simulation-catalog) |
 | Gateway | 8090 | none |
 
-3. Check Simulation catalog startup and wait for initial heartbeats. Use Postman with base URL http://127.0.0.1:8090. POST /api/v1/auth/login with No Auth, Body → raw → JSON, Content-Type application/json and your existing customer email and password. Copy accessToken from the 200 response. For a new customer first POST /api/v1/auth/register with the same body and expect 201.
+3. Check Simulation catalog startup and wait for initial heartbeats. Use Postman with base URL http://127.0.0.1:8090. POST /api/v1/auth/login with No Auth, Body → raw → JSON, Content-Type application/json and your existing customer email and password. Copy accessToken from the 200 response. For a new customer first POST /api/v1/auth/register with fullName added to the login body and expect 201.
 4. POST /api/v1/orders with Bearer Token set to that accessToken and raw application/json below. Use the new order id from the 201 response.
 
 ```json
@@ -1140,4 +1156,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed Maven with CI processing. Part 5 passed local checks. Part 6 passed Maven with CI processing. Part 7 passed Maven with CI processing. Part 8 passed local checks. All eight Stage 6A parts are implemented. Stage 7 is 1/9 implemented. Stages 8–32 are planned.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed Maven with CI processing. Part 5 passed local checks. Part 6 passed Maven with CI processing. Part 7 passed Maven with CI processing. Part 8 passed local checks. All eight Stage 6A parts are implemented. Stage 7 is 2/9 implemented. Stages 8–32 are planned.

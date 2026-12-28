@@ -55,7 +55,7 @@ $token = $null
 Assert-AdminAccess '' 401
 Assert-AdminAccess 'invalid-token' 401
 $user = @{ email = "customer-$runId@example.test"; password = [guid]::NewGuid().ToString('N') }
-$registration = Invoke-Api POST '/api/v1/auth/register' 201 $user
+$registration = Invoke-Api POST '/api/v1/auth/register' 201 ($user + @{ fullName = "Fleet Test Customer" })
 Assert-Condition ($registration.role -eq 'CUSTOMER') 'Public registration must create a customer.'
 Assert-AdminAccess (Invoke-Api POST '/api/v1/auth/login' 200 $user).accessToken 403
 Read-Database auth_db "UPDATE users SET role='DISPATCHER' WHERE email='$($user.email)'" | Out-Null

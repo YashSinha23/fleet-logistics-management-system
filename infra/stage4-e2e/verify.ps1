@@ -340,7 +340,7 @@ SELECT id, 40.7527, -73.9842, clock_timestamp() FROM drivers_added;
 
     $token = $null
     $credentials = @{ email = "stage4-$runId@example.test"; password = "Test-order-$(New-Guid)!" }
-    Invoke-Api 'POST' '/api/v1/auth/register' 201 $credentials | Out-Null
+    Invoke-Api 'POST' '/api/v1/auth/register' 201 ($credentials + @{ fullName = "Fleet Test Customer" }) | Out-Null
     $token = (Invoke-Api 'POST' '/api/v1/auth/login' 200 $credentials).accessToken
     Assert-Condition ([bool]$token) 'Auth did not issue a customer token.'
     if ($CheckSearch) {

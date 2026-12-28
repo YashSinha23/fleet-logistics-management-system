@@ -1,7 +1,7 @@
 # Dot-sourced by trip.ps1 only in the isolated -CheckRestart scenario.
 # The customer token stays in the parent scope. Only this disposable database gets a test admin.
 $admin = @{ email = "trip-admin-$runId@example.test"; password = [guid]::NewGuid().ToString('N') }
-Invoke-Api POST '/api/v1/auth/register' 201 $admin | Out-Null
+Invoke-Api POST '/api/v1/auth/register' 201 ($admin + @{ fullName = "Fleet Test Customer" }) | Out-Null
 Read-Database auth_db "UPDATE users SET role='ADMIN' WHERE email='$($admin.email)'" | Out-Null
 $adminToken = (Invoke-Api POST '/api/v1/auth/login' 200 $admin).accessToken
 function Read-Admin([string]$Path, [int]$Code = 200) {

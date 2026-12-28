@@ -16,7 +16,7 @@ $ownerToken = $token
 $token = $null
 Assert-CandidateStatus 401
 $other = @{ email = "other-$runId@example.test"; password = "Test-order-$(New-Guid)!" }
-Invoke-Api POST '/api/v1/auth/register' 201 $other | Out-Null
+Invoke-Api POST '/api/v1/auth/register' 201 ($other + @{ fullName = "Fleet Test Customer" }) | Out-Null
 $token = (Invoke-Api POST '/api/v1/auth/login' 200 $other).accessToken
 Assert-CandidateStatus 404
 Read-Database auth_db "UPDATE users SET role='DISPATCHER' WHERE email='$($other.email)';" | Out-Null

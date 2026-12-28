@@ -57,7 +57,7 @@ class AuthFlowTests {
         String password = "ExamplePassphrase123!";
 
         RegisterResponse user = registration.register(
-                new RegisterRequest(email, password));
+                new RegisterRequest("Test Customer", email, password));
         LoginResponse login = loginService.login(
                 new LoginRequest(email, password));
 
@@ -97,7 +97,7 @@ class AuthFlowTests {
         String password = "ExamplePassphrase123!";
 
         RegisterResponse user = registration.register(
-                new RegisterRequest(email, password));
+                new RegisterRequest("Test Customer", email, password));
 
         String wrongPassword = rejection(
                 new LoginRequest(email, "incorrect-password"));

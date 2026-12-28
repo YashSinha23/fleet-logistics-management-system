@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the working implementation through Stage 7.1. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the working implementation through Stage 7.2. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -38,7 +38,7 @@ An HTTP response confirms what that service has done so far. Kafka consumers fin
 
 ### 1. Identity and order creation
 
-A customer registers with email and password at `POST /api/v1/auth/register`. Registration creates a CUSTOMER. Auth hashes passwords. Login at `POST /api/v1/auth/login` returns an RS256 access token valid for 30 minutes. Gateway and protected services verify tokens using Auth's public keys at `/.well-known/jwks.json`. The subject identifies the user and the role controls permission.
+A customer registers with fullName, email and password at `POST /api/v1/auth/register`. Registration creates a CUSTOMER. Auth hashes passwords. Login at `POST /api/v1/auth/login` returns an RS256 access token valid for 30 minutes. Gateway and protected services verify tokens using Auth's public keys at `/.well-known/jwks.json`. The subject identifies the user and the role controls permission.
 
 A customer submits a bearer token and this JSON to `POST /api/v1/orders` on the Gateway.
 
@@ -952,13 +952,29 @@ AdminFleetDashboard uses useFleetSheet for touch handling and CSS Modules for la
 
 Auth owns the name in auth_db. Flyway applies V2__add_customer_full_name.sql after V1. The nullable users.full_name column stores up to 150 characters. NULL means no name supplied. The ck_users_full_name_nonblank constraint rejects empty strings and values consisting only of PostgreSQL whitespace. UserAccount.getFullName() reads the JPA mapping. No phone, completion flag, backfill, JWT or API changes.
 
-An existing customer can still sign in without a name. Registration leaves the name unset until 7.2. Existing customers will complete missing details before booking in 7.5. Admin and dispatcher onboarding stays unchanged (R24–R27, R39).
+An existing customer can still sign in without a name. As of 7.2, public registration requires a name. Existing customers will complete missing details before booking in 7.5. Admin and dispatcher onboarding stays unchanged (R24–R27, R39).
 
-**Local verification.** With Java 21, Compose PostgreSQL, local credentials and Auth keys, run `mvn -pl services/auth-service test` from the repository root. All 11 tests passed with zero failures, errors or skips. CustomerProfileTests creates a disposable schema, applies V1, inserts all three roles, upgrades to V2, compares every original field and checks that a repeat migration applies nothing. The test drops its schema afterward. Transactional cases cover NULL, a 150-character international name, 151 characters, empty strings, spaces and mixed whitespace. Existing Auth flow and admin tests passed. Local auth_db retains V2. Root verification and CI await owner confirmation.
+**Local verification.** With Java 21, Compose PostgreSQL, local credentials and Auth keys, run `mvn -pl services/auth-service test` from the repository root. All 11 tests passed with zero failures, errors or skips. CustomerProfileTests creates a disposable schema, applies V1, inserts all three roles, upgrades to V2, compares every original field and checks that a repeat migration applies nothing. The test drops its schema afterward. Transactional cases cover NULL, a 150-character international name, 151 characters, empty strings, spaces and mixed whitespace. Existing Auth flow and admin tests passed. Local auth_db retains V2. Root verification passed at 5c78c06. CI was processing.
+
+## Stage 7 Part 2 — Customer registration
+
+RegisterRequest strips outer whitespace from fullName before @NotBlank and @Size(max = 150) validation. RegistrationService passes it to UserAccount for storage in auth_db.users.full_name. Existing accounts retain nullable names. LocalAdminProvisioning validates its own credentials without a customer name. No new migration or token changes. The four Stage 4 and 6 PowerShell registration calls add a name only to signup.
+
+**Manual check.** Start Compose PostgreSQL, Auth with local keys and database credentials, then Gateway. In Postman use No Auth, raw JSON and Content-Type application/json. POST http://127.0.0.1:8090/api/v1/auth/register with a fresh test email.
+
+```json
+{"fullName":"  María Rivera  ","email":"s7p2@example.test","password":"ExamplePassphrase123!"}
+```
+
+Expect 201 with id, normalized email and CUSTOMER role. Check the trimmed name with `SELECT full_name, role FROM users WHERE email = 's7p2@example.test';` in auth_db. Repeat for 409. Omit fullName or use null, blank or 151 letters with a fresh email for 400 and no row. POST /api/v1/auth/login with only email and password for 200 and a token. Manual registration persists a customer. Automated tests roll back.
+
+**Integration checkpoint.** The React signup form still sends only credentials and receives 400 until updated. Existing login remains available. Recommend integrating signup and automatic sign-in together after 7.3 with explicit owner approval.
+
+**Evidence.** Owner confirmed 7.1 root Maven passed and pushed 5c78c06. CI was processing. For 7.2, Java 21 offline Auth module tests passed 17/17, including six CustomerRegistrationTests using MockMvc with Spring Security and PostgreSQL. These cover invalid names, trimmed international input at the limit, duplicate protection and attempted role selection. Four edited scripts passed syntax checks. Gateway and full end-to-end runs were not performed. Root verification and CI await the owner.
 
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 7.1. Some historical verification results remain outstanding. Wait for owner approval before Stage 7.2, registration with full name. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 7.2. Some historical verification results remain outstanding. Wait for owner approval before Stage 7.3, automatic sign-in. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 
@@ -971,7 +987,7 @@ Each numbered list gives the parts of that stage in order. For example, the thir
 ### Stage 7 — Customer identity and navigation
 
 1. Profile migration (implemented and locally tested)
-2. Registration with full name
+2. Registration with full name (implemented and locally tested)
 3. Automatic sign-in
 4. Read and edit profile
 5. Existing customer onboarding
