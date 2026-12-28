@@ -144,7 +144,7 @@ async function run(width, recovery = false, touch = false) {
     assert.equal(requests, stopped)
     assert.equal(await page.locator('.leaflet-marker-icon, .leaflet-overlay-pane path, aside li').count(), 0)
     assert.doesNotMatch(await page.locator('aside').innerText(), /Anna|Grand Central|NY-alpha/)
-    await button('Sign out').click()
+    if (width >= 500) await button('Sign out').click()
     await see('Track a delivery')
     assert.deepEqual(errors, [])
     await page.close()

@@ -1,3 +1,10 @@
+const unauthorized = new Set()
+
+export function onUnauthorized(listener) {
+  unauthorized.add(listener)
+  return () => unauthorized.delete(listener)
+}
+
 export default async function api(path, token, body, signal, method = body ? 'POST' : 'GET') {
   const headers = token ? { Authorization: 'Bearer ' + token } : {}
   if (body) headers['Content-Type'] = 'application/json'
@@ -10,6 +17,9 @@ export default async function api(path, token, body, signal, method = body ? 'PO
       : AbortSignal.timeout(9000),
   })
   if (!res.ok) {
+    if (res.status === 401 && token && !signal?.aborted) {
+      for (const listener of unauthorized) listener(token)
+    }
     const messages = {
       400: path === 'auth/register'
         ? 'Check your full name, email and password.'

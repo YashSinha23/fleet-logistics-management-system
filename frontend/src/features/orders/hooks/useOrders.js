@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { cancelOrder, createOrder, listOrders, PAGE_SIZE } from '../orderApi.js'
 
 const sample = {
@@ -8,7 +9,14 @@ const sample = {
 
 export function useOrders(token) {
   const [orders, setOrders] = useState([])
-  const [id, setId] = useState('')
+  const { orderId } = useParams()
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const requestedPage = Number(params.get('page'))
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 && requestedPage <= 2147483647
+    ? requestedPage : 0
+  const id = orderId || orders[0]?.id || ''
+  const selectOrder = (value) => navigate('/orders/' + encodeURIComponent(value) + (page ? '?page=' + page : ''))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
   const [cancellation, setCancellation] = useState(null)
@@ -33,7 +41,7 @@ export function useOrders(token) {
     }
   }
 
-  const [page, setPage] = useState(0)
+  const setPage = (value) => navigate(value ? '/orders?page=' + value : '/orders')
   useEffect(() => {
     const c = new AbortController()
     setBusy(true)
@@ -41,7 +49,7 @@ export function useOrders(token) {
       .then((rows) => {
         if (c.signal.aborted) return
         setOrders(rows)
-        setId(rows[0]?.id || '')
+
         setError('')
       })
       .catch((e) => {
@@ -58,7 +66,7 @@ export function useOrders(token) {
     try {
       const item = await createOrder(token, sample)
       setOrders((old) => [item, ...old])
-      setId(item.id)
+      selectOrder(item.id)
     } catch (e) {
       setError(e.message)
     } finally {
@@ -69,7 +77,7 @@ export function useOrders(token) {
   return {
     orders,
     id,
-    selectOrder: setId,
+    selectOrder,
     cancel,
     cancellation: cancellation?.id === id ? cancellation : null,
     create,

@@ -62,7 +62,8 @@ export default function FleetMap({ order, trip, candidates, overview = false, dr
     // Only change the limit on the live map, never during teardown.
     map.setMinZoom(searchId ? 11 : 12)
     if (!order) {
-      map.setView([40.7527, -73.9842], 15)
+      // A route change can unmount this map before an animated reset finishes.
+      map.setView([40.7527, -73.9842], 15, { animate: false })
       return
     }
 

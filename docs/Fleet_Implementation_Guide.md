@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the backend implementation through Stage 7.5. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 7.6. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1010,13 +1010,25 @@ OrderController calls BookingProfileCheck before the order and outbox transactio
 
 Expect 409 PROFILE_INCOMPLETE and an unchanged list. PATCH /auth/me with `{"fullName":"   "}` should return 400. With `{"fullName":"María Rivera"}` expect 200 and true. Repeat the POST without signing in again for 201. No bearer should return 401. Manual completion and a successful order persist. Cancel a pending test via POST /orders/{id}/cancel with no body. Clear the token and restore usual profiles.
 
-**Evidence.** Offline Java 21 package passed 24 Auth, 17 Order and 5 event contract tests. ProfileApiTests and OrderApiIntegrationTests cover the flag, malformed or mismatched responses and retry. A live isolated Gateway, Auth and Order run used two disposable PostgreSQL schemas with UTC and publishing disabled. Verified legacy login and list, 409 with zero orders and outbox rows, PATCH then 201 with the same token and exactly one order and one outbox row. Stopping test Auth produced 503 without more writes. Test processes stopped and schemas removed. Root Maven and GitHub CI for 7.5 await the owner.
+**Evidence.** Offline Java 21 package passed 24 Auth, 17 Order and 5 event contract tests. ProfileApiTests and OrderApiIntegrationTests cover the flag, malformed or mismatched responses and retry. A live isolated Gateway, Auth and Order run used two disposable PostgreSQL schemas with UTC and publishing disabled. Verified legacy login and list, 409 with zero orders and outbox rows, PATCH then 201 with the same token and exactly one order and one outbox row. Stopping test Auth produced 503 without more writes. Test processes stopped and schemas removed. Commit 1953616 is on main. Owner Maven and CI results for 7.5 are unconfirmed.
 
-**Frontend checkpoint.** Discuss before editing. The current client treats 409 as an order status conflict. Handle PROFILE_INCOMPLETE separately, offer name completion at booking, preserve the draft and let the customer retry. Keep existing orders accessible. Account page and navigation remain planned.
+**Approved for 7.8.** The current client treats 409 as an order status conflict. Handle PROFILE_INCOMPLETE separately, offer name completion at booking, preserve the draft and let the customer retry. Keep existing orders accessible. Account page and navigation remain planned.
+
+## Stage 7 Part 6 — Protected routes and Home redirect
+
+App.jsx uses React Router BrowserRouter. Signed-out visitors see /login or /register. Opening a protected or unknown URL without a session replaces it with /login. Successful customer authentication goes through /home to /book (R76). Admins use /admin/fleet. Wrong-role and unknown paths go to the current role's landing page. These checks choose screens. Gateway and backend authorization still protect the data.
+
+Until 7.7, /book and /orders share the existing dashboard. useOrders.js puts the selection in /orders/:orderId and preserves pagination in ?page=. Back and Forward restore selection. /account is reserved and redirects customers to /book until 7.8. No new navigation bar, profile form or booking interface yet. Future hosting must serve index.html for browser routes while preserving API and tile proxy paths.
+
+useAuth.js retains the session only in memory. A full reload or a new tab requires login. JWT expiry or a 401 for the current bearer clears the session, unmounts the dashboard and stops polling. A 403 retains the session. FleetMap resets its empty view without animation to prevent an outstanding Leaflet zoom during route teardown.
+
+**Local evidence.** From frontend run npm ci if dependencies are missing, then npm test and npm run test:routing. The 18 Node tests and Vite build passed. Vite ignored a React Router use-client directive. The first phone run exposed a Leaflet reset error. After the fix the routing script passed twice at 360 and 1280 pixels using real Chrome and Vite preview with intercepted API and map responses. It checks direct loads, history, protected routes, role separation, missing orders, sign-out, reload and expiry. Run node scripts/signup-regression.mjs, npm run test:search and npm run test:admin for the other suites. All four existing Chrome scripts passed on the final build. No live backend run or root Maven verification was performed for this frontend part.
+
+**Manual check.** Run the usual local stack with Auth, Gateway, Order and map services. Run npm run dev in frontend and use its printed origin. Open /orders while signed out and expect /login. Toggle registration and test Back and Forward. Sign in as a customer and expect /book. Select two existing deliveries, verify the URL and use Back to restore the first. Refresh and expect /login. Sign in as admin and expect /admin/fleet. Sign out and use Back. No private data should reappear. Stop Vite with Ctrl+C. No test order is required.
 
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through the Stage 7.5 backend. Frontend onboarding awaits discussion. Some historical verification results remain outstanding. Wait for approval before 7.6. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 7.6. Profile completion UI is approved for 7.8. Some historical verification results remain outstanding. Wait for approval before 7.7. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 
@@ -1033,7 +1045,7 @@ Each numbered list gives the parts of that stage in order. For example, the thir
 3. Automatic sign-in (API and React locally tested separately)
 4. Read and edit profile (API implemented and locally tested)
 5. Existing customer onboarding (backend tested, UI pending)
-6. Protected routing and Home redirect
+6. Protected routing and Home redirect (implemented and locally tested)
 7. Desktop header and mobile bottom bar
 8. Account page
 9. Frontend CI and responsive authentication tests

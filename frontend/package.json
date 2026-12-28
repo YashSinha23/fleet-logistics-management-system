@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "test": "node --test",
+    "test:routing": "npm run build && node scripts/routing-regression.mjs",
     "test:admin": "npm run build && node scripts/admin-regression.mjs && node scripts/selection-regression.mjs",
     "test:search": "npm run build && node scripts/search-regression.mjs"
   },
@@ -15,6 +16,7 @@
     "pbf": "^5.2.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-router": "^7.18.8",
     "vite": "^7.3.8"
   },
   "devDependencies": {

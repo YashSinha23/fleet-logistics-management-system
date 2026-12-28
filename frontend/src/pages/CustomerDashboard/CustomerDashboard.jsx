@@ -59,6 +59,7 @@ export default function CustomerDashboard({ token, logout }) {
             value={id}
             onChange={(e) => selectOrder(e.target.value)}
           >
+            {!selected && <option value={id}>{unavailable ? 'Order unavailable' : 'Selected delivery'}</option>}
             {orders.map((o) => (
               <option key={o.id} value={o.id}>
                 #{o.id.slice(0, 8)} · {o.delivery.address}
@@ -122,7 +123,7 @@ export default function CustomerDashboard({ token, logout }) {
             )}
           </>
         ) : (
-          <h1>{busy ? 'Loading…' : 'No deliveries here'}</h1>
+          <h1>{unavailable ? 'Tracking unavailable' : busy || id ? 'Loading…' : 'No deliveries here'}</h1>
         )}
         {(error || issue) && <p role="alert">{error || issue}</p>}
         {firstPage && (

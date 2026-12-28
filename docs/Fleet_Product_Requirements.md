@@ -1,6 +1,6 @@
 # Fleet product requirements
 
-Round 13 approved the roadmap on 2026-12-28. Planning is complete. Stage 7.3 includes Auth and React automatic sign-in (R34). Home navigation (R35, R76) remains pending. Stage 7.4 supports name edits through the API (R38). Account UI is pending. Stage 7.5 enforces R26 at order creation. Customer completion UI awaits discussion before 7.6. Ask before frontend edits and before adding interview cases.
+Round 13 approved the roadmap on 2026-12-28. Planning is complete. Stage 7.3 includes Auth and React automatic sign-in (R34). Stage 7.6 routes customer authentication through Home to /book (R35, R76). Stage 7.4 supports name edits through the API (R38). Account UI is pending. Stage 7.5 enforces R26 at order creation. Customer completion UI is planned for 7.8. Wait for approval before 7.7. Ask before frontend edits and before adding interview cases.
 
 Use this register for decisions, the [handoff](Logistics_Fleet_Management_System_Handoff.md) for stage sequencing and checks, and the [implementation guide](Fleet_Implementation_Guide.md) for working behavior. Stage numbers indicate delivery targets. Locked means agreed scope. Only implementation evidence confirms delivery. Deferred items remain on the roadmap. Revised rows show the current rule. Superseded rows preserve history only. Append future decisions with stable IDs and link any replaced rule.
 
@@ -236,3 +236,13 @@ Provider names, hardware sizing, sample traffic multipliers and specific Shuffle
 | R147 | 17–20 | Locked | Portfolio V1 includes advanced retrieval benchmarks, observability, Redis and zero-spend remote demonstration. Live order AI, ML and dispatcher work follow. |
 | R148 | 20 | Locked | If free hosting cannot fit the stack, accept a scheduled access-controlled self-hosted demo plus a recorded walkthrough. |
 | R149 | Docs | Locked | Maintain both existing guides and a single decision register. Wait for explicit implementation approval. |
+
+## Approved Stage 7 frontend decisions
+
+| ID | Stage | Decision status | Requirement |
+| --- | --- | --- | --- |
+| R150 | 7.6 | Locked | Use React Router with role-specific routes, separate login and registration URLs, and in-memory authentication. Refresh requires sign-in. |
+| R151 | 7.7 | Locked | Preserve the Fleet visual identity and admin dashboard. Order the customer destinations Home, Book Delivery, My Orders, Account. Use customer initials and an active indicator. |
+| R152 | 7.7–12 | Locked | Reuse the current order list and tracker with individual delivery routes. Full Active and History functionality remains in Stage 12. |
+| R153 | 7.8 | Locked | Center the Account page, allow inline name editing, keep email read-only and include sign-out. |
+| R154 | 7.8 | Locked | Prompt for a missing name when booking with a desktop dialog or mobile bottom sheet. Preserve the draft, allow dismissal and retain access to existing orders. |
