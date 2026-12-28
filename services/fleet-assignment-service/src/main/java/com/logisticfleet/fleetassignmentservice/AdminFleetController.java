@@ -1,5 +1,6 @@
 package com.logisticfleet.fleetassignmentservice;
 
+import com.logisticfleet.fleetassignmentservice.driver.FleetSnapshotReader;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -11,6 +12,17 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/admin/fleet")
 class AdminFleetController {
+
+    private final FleetSnapshotReader snapshots;
+
+    AdminFleetController(FleetSnapshotReader snapshots) {
+        this.snapshots = snapshots;
+    }
+
+    @GetMapping
+    ResponseEntity<FleetSnapshotReader.Snapshot> snapshot() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(snapshots.read());
+    }
 
     @GetMapping("/access")
     ResponseEntity<Map<String, Boolean>> access() {

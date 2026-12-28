@@ -21,3 +21,29 @@ Ask the project owner before adding another case. Propose the symptom, the engin
 From `frontend`, run `npm ci`, `npm test` and `npm run test:search` with Chrome available. [The browser regression](../frontend/scripts/search-regression.mjs) covers 320, 390, 768 and 1440 px. At Part 8F all four widths, ten Node tests and the production build passed. Ten separate screenshot comparisons also matched unchanged views. Screenshots alone would miss a JavaScript exception during logout.
 
 **Follow-up — why avoid a null check?** A map object can still exist after its DOM panes have gone. Updating zoom only while mounted removes that dependency on cleanup order and preserves the intended zoom limits.
+
+## Stage 6A Part 3 | Counting work and GPS health separately
+
+**Interview question.** How would you show a driver who is delivering a parcel when their GPS stops updating?
+
+**Short answer.** I kept the driver's work and the age of their location separate. An accepted pickup tells us the driver is delivering. A GPS outage tells us only that the last position might be out of date. We return both facts, keep the last known point and count the driver once in each breakdown.
+
+### The design challenge
+
+During a Part 2 local simulation, four of 100 drivers had UNKNOWN activity. A missing idle label can occur between a break and a later report. It tells us nothing conclusive about whether coordinates are available. Likewise, replacing DELIVERING with STALE would undercount active deliveries. Adding stale drivers to a list of work categories could count a person twice.
+
+### How we tested it
+
+The Part 3 isolated API test in [admin-access.ps1](../infra/stage6-e2e/admin-access.ps1) used controlled PostgreSQL rows and real Auth, Gateway and Fleet services. This was a design exercise with reproducible fixtures, not a production incident.
+
+| Driver fixture | Activity | GPS | API result |
+| --- | --- | --- | --- |
+| Accepted pickup, 45-second-old fix | DELIVERING | STALE | Keep the last point and work status |
+| New fix with no idle label | UNKNOWN | FRESH | Keep the current point |
+| Missing report or future timestamp | Varies | NO_POSITION | Return the driver with no marker position |
+
+Run 41f0ae79bc returned 100 unique drivers. The work breakdown was 96 waiting, 2 unknown, 1 on break and 1 delivering. The GPS breakdown was 96 fresh, 2 stale and 2 without usable positions. Each independently summed to 100. We also tested the precise time boundaries.
+
+**Follow-up — what if drivers move while the counts are calculated?** A single SQL statement reads the rows with one database timestamp. The service builds both sets of totals from the same rows it returns. Separate queries could otherwise see different fleet states during an update.
+
+**Trade-off.** The snapshot describes the latest information Fleet received. A delayed event can make the GPS look stale even when the vehicle is moving. GPS age alone cannot diagnose the cause.

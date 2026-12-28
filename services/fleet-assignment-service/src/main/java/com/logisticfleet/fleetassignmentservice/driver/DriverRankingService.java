@@ -11,7 +11,7 @@ import java.util.UUID;
 @Service
 public class DriverRankingService {
 
-    private static final long MAX_LOCATION_AGE_SECONDS = 90;
+    static final long MAX_LOCATION_AGE_SECONDS = 90;
     static final double MAX_PICKUP_DISTANCE_KM = 5.0;
     static final double EARTH_RADIUS_KM = 6371.0088;
 

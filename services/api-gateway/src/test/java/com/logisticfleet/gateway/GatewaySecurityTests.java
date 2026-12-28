@@ -1,6 +1,8 @@
 package com.logisticfleet.gateway;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -24,9 +26,9 @@ class GatewaySecurityTests {
     @MockitoBean
     private JwtDecoder jwtDecoder;
 
-    @Test
-    void adminAccessRejectsAnonymousAndOtherRolesBeforeProxying() throws Exception {
-        String path = "/api/v1/admin/fleet/access";
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/admin/fleet/access", "/api/v1/admin/fleet"})
+    void adminAccessRejectsAnonymousAndOtherRolesBeforeProxying(String path) throws Exception {
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
         for (String role : new String[]{"CUSTOMER", "DISPATCHER", "TRACKING_SERVICE"}) {
             when(jwtDecoder.decode(role)).thenReturn(Jwt.withTokenValue(role)

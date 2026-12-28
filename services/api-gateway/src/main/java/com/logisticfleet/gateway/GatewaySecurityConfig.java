@@ -21,7 +21,7 @@ class GatewaySecurityConfig {
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/fleet/access").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/fleet", "/api/v1/admin/fleet/access").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/orders/{orderId}/driver-candidates").hasRole("CUSTOMER")
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST,

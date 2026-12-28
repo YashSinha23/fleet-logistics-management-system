@@ -659,9 +659,9 @@ The approved plan (1A–5A) keeps the existing sidebar and map layout, uses colo
 | Part | Work | Status |
 | --- | --- | --- |
 | 1 | Local admin provisioning, authentication and access checks | Maven passed (fd82d7f). GitHub CI was processing at the last update. |
-| 2 | Report waiting and repositioning activity and integrate Fleet state | Locally verified. Root Maven and CI pending. |
-| 3 | Snapshot, statistics and GPS health | Next |
-| 4 | Selected driver and active trip APIs | Planned |
+| 2 | Report waiting and repositioning activity and integrate Fleet state | Maven passed (2ab8964). CI was processing at the last update. |
+| 3 | Snapshot, statistics and GPS health | Locally verified. Root Maven and CI pending. |
+| 4 | Selected driver and active trip APIs | Next |
 | 5 | Role-based navigation and dashboard layout | Requires frontend approval |
 | 6 | Vehicle movement and colours | Requires frontend approval |
 | 7 | Search, filters, selection, routes and follow mode | Requires frontend approval |
@@ -681,7 +681,7 @@ The browser will eventually send a bearer token to Gateway. Gateway and Fleet in
 .\infra\stage4-e2e\verify.ps1 -CheckAdmin -JavaExe "$HOME/.jdks/openjdk-21.0.2/bin/java.exe"
 ```
 
-Adjust JavaExe for your installation. Expect two PASS lines and exit code 0. The launcher runs [admin-access.ps1](../infra/stage6-e2e/admin-access.ps1) in a temporary Compose project. Only the test fixture changes a customer to DISPATCHER, then logs in again for a new token. Logs remain under `target/stage6a-e2e/<run-id>`. Kafka, OSRM, Order, Tracking, Simulation and Vite are unnecessary for this check.
+Adjust JavaExe for your installation. Expect three PASS lines and exit code 0. The launcher runs [admin-access.ps1](../infra/stage6-e2e/admin-access.ps1) in a temporary Compose project. Only the test fixture changes a customer to DISPATCHER, then logs in again for a new token. Logs remain under `target/stage6a-e2e/<run-id>`. Kafka, OSRM, Order, Tracking, Simulation and Vite are unnecessary for this check.
 
 **Optional persistent local admin in IntelliJ**
 
@@ -699,11 +699,11 @@ Adjust JavaExe for your installation. Expect two PASS lines and exit code 0. The
 ```
 
 2. Expect 200 and copy `accessToken` into Authorization → Bearer Token for GET `http://localhost:8090/api/v1/admin/fleet/access`. Expect 200 and `{"allowed":true}`. Repeat on port 8082 to check Fleet directly. Use a fresh login if the token expires.
-3. Repeat both GETs with No Auth and an invalid token for 401, then with customer and dispatcher tokens for 403. Use the isolated test if no dispatcher exists locally. POST to the same path as admin should return 403. A valid admin GET confirms access only. Vehicle data arrives in Part 3.
+3. Repeat both GETs with No Auth and an invalid token for 401, then with customer and dispatcher tokens for 403. Use the isolated test if no dispatcher exists locally. POST to the same path as admin should return 403. A valid admin GET confirms access only. Use the separate Part 3 endpoint for vehicle data.
 
 #### Stage 6A Part 2 — Driver activity reporting and Fleet state
 
-A stationary driver might be waiting, taking a break or already assigned. Fleet now combines the last reported idle activity with current work and break records. The admin snapshot API comes in Part 3. No frontend or customer discovery changes.
+A stationary driver might be waiting, taking a break or already assigned. Fleet now combines the last reported idle activity with current work and break records. Part 3 reads this view for the admin snapshot. No frontend or customer discovery changes.
 
 1. Simulation's RoamingFleet captures the point, timestamp and idle activity together before handing the report to its asynchronous publisher. DriverReports adds optional `idleActivity` to the existing v1 DriverLocationReported message on `simulation.events.v1`. ROAMING means ordinary idle travel, REPOSITIONING is a deliberate repositioning leg and WAITING is a planned stop. These describe intent, not instantaneous speed. A requested break is not proof of an approved break. Breaks and active trips send no idle label. Offline drivers send no new GPS activity.
 2. TrackingListener saves the activity alongside the raw position in `tracking_db.driver_location_reports` (Flyway V4). Its transactional outbox carries the same field on DriverLocationUpdated through `tracking.events.v1`. Missing activity on legacy v1 messages is accepted. There is no second activity stream or extra polling.
@@ -745,6 +745,37 @@ WHERE a.order_id = '<order-id>';
 ```
 
 4. Repeat the last query with `\watch 2`. The row appears after assignment, progresses to DELIVERING after pickup acceptance and shows a completed assignment with the driver's current activity after release. Short transitions can occur between samples. Stop with Ctrl+C and exit psql with `\q`. The existing admin access probe still returns only permission confirmation.
+
+#### Stage 6A Part 3 — Admin fleet snapshot
+
+GET `/api/v1/admin/fleet` requires ADMIN at both Gateway and Fleet. The existing `/access` probe still works. AdminFleetController returns a read-only response with Cache-Control set to no-store. FleetSnapshotReader uses one PostgreSQL statement against fleet_driver_activity, drivers and vehicles. The database statement timestamp provides a common `asOf` even for an empty fleet. No new migration, Kafka topic or frontend code.
+
+The response contains `totalDrivers`, `byActivity`, `byGpsHealth` and `drivers` ordered by driver UUID. Each row has driverId, displayName, optional vehicleType, activity, gpsHealth and a nullable position (latitude, longitude, recordedAt). Each set of counts independently sums to the fleet size, including zero buckets. Missing vehicles or positions do not remove drivers. No customer details or route geometry are returned.
+
+| GPS health | Rule and intended map behaviour |
+| --- | --- |
+| FRESH | ASSIGNED and DELIVERING require a fix younger than 30 seconds. Other activities use Fleet's inclusive 90-second window. |
+| STALE | Older fixes, including exactly 30 seconds on active trips, retain their last coordinates and timestamp. Freeze the marker and keep the work status. |
+| NO_POSITION | Missing or future-dated fix. Keep the list entry with null position and omit the marker. |
+
+Health measures the age of the latest Fleet fix. Tracking's dispatcher alert also considers assignment start, a grace period and accepted delivery. A stale reading does not guarantee an open alert. Activity UNKNOWN can coexist with fresh GPS.
+
+**Local evidence.** All six focused tests passed (three snapshot tests and three Gateway cases). Isolated run 41f0ae79bc checked signed tokens through Gateway and directly at Fleet. Both returned 401 for absent or invalid credentials, 403 for CUSTOMER, DISPATCHER and admin POST, and 200 for admin GET on an empty fleet. A controlled 100-driver database fixture returned 96 FRESH, 2 STALE and 2 NO_POSITION. Activity counts were 96 WAITING, 2 UNKNOWN, 1 ON_BREAK and 1 DELIVERING. A stale delivery retained its point and a fresh unknown driver remained visible. See the approved [interview case](Fleet_Interview_Problem_Log.md#stage-6a-part-3--counting-work-and-gps-health-separately).
+
+**Repeat the isolated test.** Package the affected services with JDK 21 using root Maven clean verify. With Docker Desktop running, the existing Auth keys and ports 15433, 18081, 18082 and 18090 free, run from the IntelliJ PowerShell terminal
+
+```powershell
+.\infra\stage4-e2e\verify.ps1 -CheckAdmin -JavaExe "$HOME/.jdks/openjdk-21.0.2/bin/java.exe"
+```
+
+Adjust JavaExe for your JDK. Expect three PASS messages and exit code 0. This test creates temporary credentials and a private PostgreSQL database, starts Auth, Fleet and Gateway, repeats login after restarting Auth, then tests snapshot data. It cleans up its own containers and volumes. Logs are under `target/stage6a-e2e`. The snapshot fixture does not require live movement or routing.
+
+**IntelliJ and Postman with your normal fleet**
+
+1. Start Docker with `docker compose --profile kafka --profile routing up -d`. Run the existing Map configurations for Auth, Order, Fleet, Tracking, Simulation and Gateway. Keep the normal worker profiles and existing keys. You only need the setup profile when initially creating an admin.
+2. POST `http://localhost:8090/api/v1/auth/login` with No Auth and raw JSON `{"email":"{{adminEmail}}","password":"{{adminPassword}}"}`. Keep the Postman variables private. Copy accessToken.
+3. GET `http://localhost:8090/api/v1/admin/fleet` using Bearer Token. Expect 200. Check totalDrivers against the array length and each breakdown separately. Send again after a few seconds. Compare recordedAt and position for a moving driver using the same driverId. The actual fleet size and distribution depend on your database.
+4. Repeat on Fleet port 8082. Try No Auth (401) and a customer or dispatcher token (403). If a valid admin sees zero drivers, check Fleet's demo profile and database. If positions stop updating, inspect Simulation, Kafka and Tracking before treating every vehicle as offline. The endpoint reads the latest stored state on each request. Two-second UI polling is planned for a later frontend part.
 
 **Map requirements.** The user wants a signed-in ADMIN to see the entire fleet together on a live map, including assigned, waiting, repositioning, on-break and stale vehicles. Distinguish stale last-known points and list drivers without usable positions. Use the authenticated Gateway and backend ADMIN authorization. Never expose internal service keys to the browser. Verify anonymous access returns 401 and CUSTOMER and DISPATCHER return 403 even via direct API calls. Keep customer discovery limited to eligible nearby candidates for the customer's pending order. Request explicit frontend approval before editing the UI. Existing stage numbers stay unchanged.
 
