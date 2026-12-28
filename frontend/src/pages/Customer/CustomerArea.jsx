@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
-import api from '../../services/apiClient'
+import { initials, useProfile } from '../../features/profile/useProfile'
+import { Account } from '../../features/profile/Profile'
 import CustomerDashboard from '../CustomerDashboard/CustomerDashboard'
 import { BookDelivery, MyOrders } from './DeliveryPages'
 import styles from './Customer.module.css'
@@ -12,23 +13,9 @@ const destinations = [
   ['/account', 'Account', 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0'],
 ]
 
-function initials(profile) {
-  const words = profile?.fullName?.trim().split(/\s+/)
-  if (!words?.[0]) return Array.from(profile?.email || '•')[0].toUpperCase()
-  return (Array.from(words[0])[0] + (words.length > 1 ? Array.from(words.at(-1))[0] : '')).toUpperCase()
-}
-
 export default function CustomerArea({ token, logout }) {
-  const [profile, setProfile] = useState(null)
-  const [error, setError] = useState('')
+  const account = useProfile(token)
   const { pathname, search } = useLocation()
-  useEffect(() => {
-    const controller = new AbortController()
-    api('auth/me', token, null, controller.signal)
-      .then(setProfile)
-      .catch(err => { if (!controller.signal.aborted) setError(err.message) })
-    return () => controller.abort()
-  }, [token])
   useEffect(() => { window.scrollTo(0, 0) }, [pathname, search])
 
   return (
@@ -43,23 +30,14 @@ export default function CustomerArea({ token, logout }) {
             </NavLink>
           ))}
         </nav>
-        <Link className={styles.avatar} to="/account" aria-label="Open account">{initials(profile)}</Link>
+        <Link className={styles.avatar} to="/account" aria-label="Open account">{initials(account.profile)}</Link>
       </header>
       <Routes>
         <Route path="/home" element={<Navigate to="/book" replace />} />
-        <Route path="/book" element={<BookDelivery token={token} />} />
+        <Route path="/book" element={<BookDelivery token={token} account={account} />} />
         <Route path="/orders" element={<MyOrders token={token} />} />
         <Route path="/orders/:orderId" element={<CustomerDashboard token={token} />} />
-        <Route path="/account" element={
-          <section className={styles.page}>
-            <h1>Account</h1>
-            <div className={styles.identity}>
-              {profile && <div><strong>{profile.fullName || 'Customer'}</strong><br />{profile.email}</div>}
-              {error && <span role="alert">{error}</span>}
-              <button onClick={logout}>Sign out</button>
-            </div>
-          </section>
-        } />
+        <Route path="/account" element={<Account account={account} logout={logout} />} />
         <Route path="*" element={<Navigate to="/home" replace />} />
       </Routes>
     </div>

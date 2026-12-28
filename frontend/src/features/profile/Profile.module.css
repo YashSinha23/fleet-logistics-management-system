@@ -1,0 +1,120 @@
+.account, .dialog {
+  --muted: #536970;
+  --border: #dbe6e2;
+  overflow-wrap: anywhere;
+  color: #162f36;
+}
+.account {
+  max-width: 680px;
+  margin: auto;
+  padding: clamp(24px, 5vw, 56px) 20px 32px;
+}
+.account h1 { margin: 0; letter-spacing: -1px; }
+.account > p, .dialog > p { color: var(--muted); margin: 4px 0 24px; }
+.panel, .account .logout {
+  background: white;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+}
+.identity, .title, .actions, .account .logout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.identity {
+  justify-content: flex-start;
+  padding: 26px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  gap: 18px;
+}
+.identity > span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  font-size: 22px;
+  font-weight: 700;
+  color: #12483e;
+  background: #c6f6dd;
+}
+.identity strong { display: block; color: #162f36; font-size: 20px; }
+.info { padding: 18px 26px 26px; }
+.title h2, .dialog h2 { margin: 0; letter-spacing: -.5px; }
+.title h2 { font-size: 18px; }
+.field, .form { margin-top: 18px; }
+.field span, .form label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.form input {
+  border: 1px solid #a6b9b4;
+  border-radius: 9px;
+  color: inherit;
+  padding: 12px;
+  width: 100%;
+  font: inherit;
+  font-size: 16px;
+  scroll-margin-bottom: 90px;
+}
+.form input:focus { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.form input[aria-invalid=true] { border-color: var(--color-error); }
+.account button, .dialog button {
+  font: inherit;
+  color: var(--color-primary);
+  font-weight: 600;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 8px 0;
+  scroll-margin-bottom: 90px;
+}
+.account button:disabled, .dialog button:disabled { opacity: .5; cursor: default; }
+.account .logout { margin-top: 18px; padding: 16px 26px; width: 100%; }
+.account .logout:hover { border-color: var(--color-primary); }
+.actions { margin-top: 24px; justify-content: flex-end; }
+.actions button { padding: 11px 18px; border: 1px solid var(--border); border-radius: 10px; }
+.actions button[type=submit] { background: var(--color-primary); color: white; border-color: var(--color-primary); }
+.actions button[type=submit]:enabled:hover { background: #004e40; }
+.notice { background: #ebf8f2; padding: 14px 16px 4px; border-radius: 10px; margin-top: 16px; }
+.notice button { display: block; }
+.account [role=status] { color: var(--color-primary); margin-bottom: 0; }
+.account [role=alert], .dialog [role=alert] { color: var(--color-error); }
+.dialog {
+  width: min(440px, 100%);
+  max-width: 100%;
+  max-height: 95dvh;
+  border: none;
+  padding: 28px;
+  border-radius: 20px;
+  overscroll-behavior: contain;
+  box-shadow: 0 16px 80px #102e3340;
+}
+.dialog::backdrop { background: #102e3380; }
+.dialog .actions { flex-direction: column-reverse; gap: 4px; }
+.dialog button { width: 100%; border: none; }
+@media (max-width: 750px) {
+  .account { padding: 16px; }
+  .account > p { margin-bottom: 16px; }
+  .account .logout { margin-top: 12px; }
+  .account .actions, .account .form, .account .field { margin-top: 12px; }
+  .identity { flex-direction: column; text-align: center; gap: 8px; padding: 14px; }
+  .identity > div { max-width: 100%; }
+  .info, .account .logout { padding: 16px; }
+  .account .actions button { padding-inline: 12px; }
+  .dialog {
+    position: fixed;
+    inset: auto 0 0;
+    margin: 0;
+    width: 100%;
+    border-radius: 20px 20px 0 0;
+    padding: 24px 20px calc(12px + env(safe-area-inset-bottom));
+  }
+}

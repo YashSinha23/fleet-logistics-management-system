@@ -4,7 +4,7 @@
   min-height: 100dvh;
   padding-bottom: var(--bottom);
 }
-.header, .brand, .nav, .nav a, .identity, .pager, .summary {
+.header, .brand, .nav, .nav a, .pager, .summary {
   display: flex;
   align-items: center;
 }
@@ -62,7 +62,7 @@
 }
 .page { max-width: 704px; margin: auto; padding: 40px 20px; }
 .page h1 { margin: 0 0 24px; letter-spacing: -1px; }
-.card, .identity {
+.card {
   background: white;
   border: 1px solid #dbe6e2;
   border-radius: 16px;
@@ -73,7 +73,7 @@
 .card { display: block; }
 .card:hover { border-color: var(--color-primary); }
 .card > b, .page p a { color: var(--color-primary); }
-.summary, .pager, .identity { justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.summary, .pager { justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .summary { margin-bottom: 14px; }
 .summary span { color: #536970; font-size: 13px; }
 .page button {
@@ -195,7 +195,7 @@
   }
   .shell section a { scroll-margin-bottom: var(--bottom); }
   .page { padding: 24px 16px; }
-  .card, .identity { padding: 16px; }
+  .card { padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .split, .split > section, .split > aside { transition: none; }

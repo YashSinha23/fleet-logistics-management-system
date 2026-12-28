@@ -101,3 +101,11 @@ test('order list and tracking requests propagate cancellation', async (t) => {
   })
   await assert.rejects(getTracking('abc', 'order-123', controller.signal), { name: 'AbortError' })
 })
+
+test('only the specific booking conflict triggers profile completion', async t => {
+  const request = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ code: 'PROFILE_INCOMPLETE' }, { status: 409 }))
+  await assert.rejects(createOrder('token', {}), { code: 409, reason: 'PROFILE_INCOMPLETE' })
+  request.mock.mockImplementation(async () => Response.json({ code: 'OTHER' }, { status: 409 }))
+  await assert.rejects(createOrder('token', {}), err => err.code === 409 && !err.reason)
+})

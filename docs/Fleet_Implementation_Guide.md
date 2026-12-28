@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 7.7A. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 7.8. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -990,7 +990,7 @@ RegistrationService saves the customer and calls JwtTokenService.issue in one tr
 
 Owner confirmed signup worked after restarting Auth. Restart both Auth and Gateway after 7.4. Old running instances can keep serving the prior contract even after recompilation.
 
-GatewaySecurityConfig and AuthSecurityConfig restrict GET and PATCH /api/v1/auth/me to CUSTOMER. Auth uses the existing Spring OAuth2 resource server stack with its local RSA public key, issuer and audience (AuthJwtConfig). CustomerProfileController resolves the signed subject, checks current role and enabled status, and returns id, email, fullName and (from 7.5) profileComplete. A legacy customer may have a null name. UserAccount.rename updates the name and updated_at only when the trimmed value changes. Hibernate dynamic updates limit writes to changed fields. No schema change. Other supplied fields cannot change ownership, role, email or password. The React Account page is still planned.
+GatewaySecurityConfig and AuthSecurityConfig restrict GET and PATCH /api/v1/auth/me to CUSTOMER. Auth uses the existing Spring OAuth2 resource server stack with its local RSA public key, issuer and audience (AuthJwtConfig). CustomerProfileController resolves the signed subject, checks current role and enabled status, and returns id, email, fullName and (from 7.5) profileComplete. A legacy customer may have a null name. UserAccount.rename updates the name and updated_at only when the trimmed value changes. Hibernate dynamic updates limit writes to changed fields. No schema change. Other supplied fields cannot change ownership, role, email or password. The React Account page uses this API from 7.8.
 
 **Postman check.** Start local PostgreSQL, Auth with its existing credentials and keys, then Gateway. Use -Duser.timezone=UTC in the Java VM options if PostgreSQL rejects Asia/Calcutta. POST http://localhost:8090/api/v1/auth/login with No Auth and raw JSON containing an existing customer email and password. Copy accessToken from the 200 response. Use Bearer Token on GET http://localhost:8090/api/v1/auth/me and save the original name. Expect 200 and your own profile. PATCH the same URL with Content-Type application/json and `{"fullName":"  María Rivera  "}`. Expect 200 and the trimmed name. GET again to confirm persistence. Blank, missing, null and over-150 names return 400. No token returns 401 and admin or dispatcher tokens return 403. Restore the original nonblank name with PATCH or use a disposable account. Clear the local token.
 
@@ -1012,7 +1012,7 @@ Expect 409 PROFILE_INCOMPLETE and an unchanged list. PATCH /auth/me with `{"full
 
 **Evidence.** Offline Java 21 package passed 24 Auth, 17 Order and 5 event contract tests. ProfileApiTests and OrderApiIntegrationTests cover the flag, malformed or mismatched responses and retry. A live isolated Gateway, Auth and Order run used two disposable PostgreSQL schemas with UTC and publishing disabled. Verified legacy login and list, 409 with zero orders and outbox rows, PATCH then 201 with the same token and exactly one order and one outbox row. Stopping test Auth produced 503 without more writes. Test processes stopped and schemas removed. Commit 1953616 is on main. Owner Maven and CI results for 7.5 are unconfirmed.
 
-**Approved for 7.8.** The current client treats 409 as an order status conflict. Handle PROFILE_INCOMPLETE separately, offer name completion at booking, preserve the draft and let the customer retry. Keep existing orders accessible. Account page and navigation remain planned.
+**Integrated in 7.8.** The client handles PROFILE_INCOMPLETE separately and keeps existing orders accessible.
 
 ## Stage 7 Part 6 — Protected routes and Home redirect
 
@@ -1028,13 +1028,13 @@ useAuth.js retains the session only in memory. A full reload or a new tab requir
 
 ## Stage 7 Part 7 — Customer navigation and order list
 
-App.jsx mounts CustomerArea.jsx for customers only. The existing login and admin header stays separate. A single navigation element shows Home, Book Delivery, My Orders and Account in the desktop header or in a fixed bottom bar at 750px and below. The active route is highlighted, including My Orders while tracking. Home and the Fleet logo redirect to /book. The initials link opens /account. GET /api/v1/auth/me supplies the display name. A missing name falls back to an email initial. This interim Account view shows identity and sign-out. Inline editing and the booking completion prompt belong to 7.8.
+App.jsx mounts CustomerArea.jsx for customers only. The existing login and admin header stays separate. A single navigation element shows Home, Book Delivery, My Orders and Account in the desktop header or in a fixed bottom bar at 750px and below. The active route is highlighted, including My Orders while tracking. Home and the Fleet logo redirect to /book. The initials link opens /account. GET /api/v1/auth/me supplies the display name. A missing name falls back to an email initial. The initial Account summary gained editing and profile completion in 7.8.
 
 DeliveryPages.jsx shows sample stops and the existing map on /book. Create sample order posts the original Midtown to Empire State Building request and opens /orders/:orderId. No custom address inputs yet. A 409 on creation shows a profile reminder. My Orders uses the existing paginated order API. Choose a card to open CustomerDashboard with the existing map, cancellation and driver search. The return link preserves ?page=. Stops.jsx shares the two addresses and status labels. Active and History tabs remain planned for Stage 12.
 
 **Manual verification.** Start the local Compose stack and usual application services with updated Auth and Order, Gateway on 8090 and OSRM on 5000. From frontend run npm run dev. Sign in as a customer, verify the four header links, active state, initials and Home redirect. With a complete disposable profile create a sample order or open an existing card in My Orders. Verify stops and tracking, return to the same list page and check Older and Newer when available. Use mobile emulation at 320 and 390 pixels. Confirm one fixed bottom bar, reachable map controls and booking button, then open Account and sign out. Admin sign-in should show only the original fleet dashboard. Cancel any eligible pending test order and stop Vite with Ctrl+C. Sample creation persists an order.
 
-**Evidence.** Owner confirmed 7.6 root clean verify passed, committed and pushed 61e16b6. GitHub CI was processing. For 7.7, npm test passed 18/18. npm run test:routing built the app and checked 320, 390, 768 and 1280 pixels including pagination, same-page return, history, role isolation and mobile button clearance. The initial booking preview height was refined in 7.7 and replaced by the 7.7A split layout. Chrome scripts signup-regression, search-regression, admin-regression and selection-regression passed with simulated APIs and tiles. No live backend test for this part. Root Maven and CI await owner confirmation.
+**Evidence.** Owner confirmed 7.6 root clean verify passed, committed and pushed 61e16b6. GitHub CI was processing. For 7.7, npm test passed 18/18. npm run test:routing built the app and checked 320, 390, 768 and 1280 pixels including pagination, same-page return, history, role isolation and mobile button clearance. The initial booking preview height was refined in 7.7 and replaced by the 7.7A split layout. Chrome scripts signup-regression, search-regression, admin-regression and selection-regression passed with simulated APIs and tiles. No live backend test for this part. Owner confirmed root Maven through 7.7A. CI was processing.
 
 ## Stage 7 Part 7A — Mobile customer map and delivery sheet
 
@@ -1048,9 +1048,21 @@ The admin gesture hook moved to src/components/map/useMapSheet.js with its origi
 
 **Manual verification.** Use the 7.7 startup steps. On mobile, open Book Delivery, check the split, full map and expanded card states and restore from each stop. In My Orders choose a delivery with an assigned driver. Repeat the swipes and tap the driver in full map. Scroll long content from inside the card, then drag the header separately. Check navigation remains available in expanded details and the page behind stays still. Enable reduced motion and repeat marker taps. At desktop width verify the side-by-side layout. Sign in as admin and repeat the fleet overview, sign-out header, list scroll, driver marker and selection checks. Sign out and stop Vite. No new order is needed.
 
+## Stage 7 Part 8 — Account and profile completion
+
+CustomerArea mounts one useProfile hook per customer session. GET /api/v1/auth/me supplies the Account page, header initials and booking check. Load failures offer retry. Profile.jsx and Profile.module.css provide a shared name form. Email is read-only. The form trims the name, limits input to 150 characters, disables empty, unchanged and pending submissions and preserves text on failure. PATCH /api/v1/auth/me sends only fullName. The returned profile updates both avatars without another login. Cancel discards edits.
+
+An incomplete customer can still browse orders. Account offers Add your full name. On Book Delivery the first booking attempt opens a native dialog on desktop or bottom sheet at 750px and below. DeliveryPages keeps the current map, stops and sheet state mounted. Not now or Escape dismisses the prompt. Save and continue returns to review. Only another explicit Create sample order submits the booking. The API client distinguishes a 409 with code PROFILE_INCOMPLETE from other conflicts and reopens the same prompt if the tab had stale profile data. Custom address drafts remain Stage 8 work.
+
+**Manual check.** Use the usual Compose stack, updated Auth, Gateway and Order services, then npm run dev from frontend. Sign in as a customer. In Account verify read-only email, Cancel, disabled unchanged and blank values, then save a different name and check the confirmation and initials. Reload and sign in to verify persistence. Restore the original name. With a disposable customer missing a name, browse My Orders first. Try booking, dismiss the prompt, verify no POST /orders and unchanged stops. Reopen, enter a name, save and confirm that no order exists until you click Create sample order again. Check one 201 and tracking navigation. In mobile emulation verify the bottom sheet, return to the same map state and sign out. Cancel eligible pending test orders and stop Vite. Manual changes persist.
+
+**Evidence.** Owner confirmed root clean verify passed through 7.7A, committed and pushed 2c2a114. CI was processing. For 7.8, npm test passed 19/19. npm run test:profile built the app and ran Chrome fixtures at 320, 390 and 1280 pixels, including failed save recovery, dismissal, stale 409, draft retention, unchanged and blank inputs, initials, explicit booking and mobile navigation clearance. Routing, signup, search, delivery-sheet, admin and selection scripts passed. Vite still reports the ignored React Router use-client directive.
+
+A separate 390px Chrome run used Vite preview with temporary Gateway, Auth and Order instances and disposable PostgreSQL schemas. A legacy customer logged in, completed a missing name, edited it, booked once and signed out. SQL confirmed the edited name, one order and one outbox row. Map tiles were stubbed and publishing disabled. Driver assignment and live tracking were outside that run. Temporary processes and schemas were cleaned up. No physical device test. Root verification and CI for 7.8 await the owner.
+
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 7.7A. Profile completion UI is approved for 7.8. Some historical verification results remain outstanding. Wait for approval before 7.8. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 7.8 including Account and profile completion. Some historical verification results remain outstanding. Wait for approval before 7.9. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 
@@ -1069,7 +1081,7 @@ Each numbered list gives the parts of that stage in order. For example, the thir
 5. Existing customer onboarding (backend tested, UI pending)
 6. Protected routing and Home redirect (implemented and locally tested)
 7. Desktop header and mobile bottom bar, including 7.7A mobile delivery sheets (implemented and locally tested)
-8. Account page
+8. Account page and profile completion (implemented and locally tested)
 9. Frontend CI and responsive authentication tests
 
 ### Stage 8 — Custom locations

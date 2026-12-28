@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import DeliverySheet from './DeliverySheet'
+import { ProfilePrompt } from '../../features/profile/Profile'
 import { createOrder } from '../../features/orders/orderApi'
 import { useOrders } from '../../features/orders/hooks/useOrders'
 import { labels, Stops } from './Stops'
@@ -11,7 +12,9 @@ const sample = {
   delivery: { address: 'Empire State Building', latitude: 40.7484, longitude: -73.9857 },
 }
 
-export function BookDelivery({ token }) {
+export function BookDelivery({ token, account }) {
+  const [prompt, setPrompt] = useState(false)
+  const [completed, setCompleted] = useState(false)
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -19,6 +22,11 @@ export function BookDelivery({ token }) {
   useEffect(() => () => { active.current = false }, [])
 
   async function create() {
+    setCompleted(false)
+    if (!account.profile?.profileComplete) {
+      setPrompt(true)
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -26,21 +34,40 @@ export function BookDelivery({ token }) {
       if (active.current) navigate('/orders/' + encodeURIComponent(item.id))
     } catch (err) {
       if (active.current) {
-        setError(err.code === 409 ? 'Check your profile before booking a delivery.' : err.message)
+        if (err.reason === 'PROFILE_INCOMPLETE') {
+          account.markIncomplete()
+          setPrompt(true)
+        } else {
+          setError(err.message)
+        }
         setBusy(false)
       }
     }
   }
 
   return (
+    <>
     <DeliverySheet order={sample} heading={
       <><small>MANHATTAN · NEW YORK</small><h1>Book a delivery</h1></>
     }>
       <p>Try a simulated delivery.</p>
       <Stops order={sample} />
       {error && <p role="alert">{error}</p>}
-      <button disabled={busy} onClick={create}>{busy ? 'Creating order…' : 'Create sample order'}</button>
+      {completed && <p role="status">Profile saved. Review your stops, then create your order.</p>}
+      {account.loadError ? (
+        <>
+          <p role="alert">Couldn’t load your profile.</p>
+          <button onClick={account.retry}>Try again</button>
+        </>
+      ) : (
+        <button disabled={busy || !account.profile || account.saving} onClick={create}>
+          {busy ? 'Creating order…' : 'Create sample order'}
+        </button>
+      )}
     </DeliverySheet>
+    {prompt && <ProfilePrompt account={account} onCancel={() => setPrompt(false)}
+      onSaved={() => { setPrompt(false); setCompleted(true) }} />}
+    </>
   )
 }
 

@@ -27,7 +27,7 @@ async function check(width) {
       const claims = Buffer.from(JSON.stringify({ role, exp })).toString('base64url')
       return route.fulfill({ json: { accessToken: 'test.' + claims + '.signature' } })
     }
-    if (path === '/api/v1/auth/me') return route.fulfill({ json: { fullName: 'María Rivera', email: 'me@example.test' } })
+    if (path === '/api/v1/auth/me') return route.fulfill({ json: { fullName: 'María Rivera', email: 'me@example.test', profileComplete: true } })
     if (path === '/api/v1/orders') {
       if (route.request().method() === 'POST') return route.fulfill({ status: 201, json: orders[0] })
       const older = new URL(route.request().url()).searchParams.get('page') === '1'
@@ -79,7 +79,7 @@ async function check(width) {
   assert.equal(await nav.locator('[aria-current]').innerText(), 'Book Delivery')
   await link('Account')
   await at('/account')
-  await page.getByText('me@example.test').waitFor()
+  await page.getByText('me@example.test').first().waitFor()
   await link('Home')
   await at('/book')
   if (width <= 750) {

@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "test": "node --test",
+    "test:profile": "npm run build && node scripts/profile-regression.mjs",
     "test:routing": "npm run build && node scripts/routing-regression.mjs",
     "test:admin": "npm run build && node scripts/admin-regression.mjs && node scripts/selection-regression.mjs",
     "test:search": "npm run build && node scripts/search-regression.mjs"
