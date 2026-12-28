@@ -27,7 +27,13 @@ async function check(width) {
       const claims = Buffer.from(JSON.stringify({ role, exp })).toString('base64url')
       return route.fulfill({ json: { accessToken: 'test.' + claims + '.signature' } })
     }
-    if (path === '/api/v1/orders') return route.fulfill({ json: orders })
+    if (path === '/api/v1/auth/me') return route.fulfill({ json: { fullName: 'María Rivera', email: 'me@example.test' } })
+    if (path === '/api/v1/orders') {
+      if (route.request().method() === 'POST') return route.fulfill({ status: 201, json: orders[0] })
+      const older = new URL(route.request().url()).searchParams.get('page') === '1'
+      const more = Array.from({ length: 18 }, (_, index) => ({ ...orders[0], id: 'extra-' + index }))
+      return route.fulfill({ json: older ? [orders[1]] : [...orders, ...more] })
+    }
     if (path.startsWith('/api/v1/tracking/')) {
       const order = orders.find(item => path.endsWith('/' + item.id))
       return order ? route.fulfill({ json: { order } }) : route.fulfill({ status: 404 })
@@ -40,7 +46,8 @@ async function check(width) {
   })
   const at = path => page.waitForURL(origin + path)
   const click = name => page.getByRole('button', { name, exact: true }).click()
-  // Exercise protected destinations before the navigation links arrive in 7.7.
+  const link = name => page.getByRole('link', { name, exact: true }).click()
+  // Exercise routes that are intentionally absent from this role's navigation.
   const visit = path => page.evaluate(url => {
     history.pushState(null, '', url)
     dispatchEvent(new PopStateEvent('popstate'))
@@ -65,10 +72,40 @@ async function check(width) {
   await click('Already registered? Sign in')
   await signIn()
   await at('/book')
+  await page.getByText('MR', { exact: true }).waitFor()
+  const nav = page.getByRole('navigation', { name: 'Customer' })
+  assert.equal(await nav.getByRole('link').count(), 4)
+  assert.equal(await nav.evaluate(el => getComputedStyle(el).position), width <= 750 ? 'fixed' : 'static')
+  assert.equal(await nav.locator('[aria-current]').innerText(), 'Book Delivery')
+  await link('Account')
+  await at('/account')
+  await page.getByText('me@example.test').waitFor()
+  await link('Home')
+  await at('/book')
+  if (width <= 750) {
+    await page.waitForFunction(() => window.scrollY === 0)
+    const action = await page.getByRole('button', { name: 'Create sample order' }).boundingBox()
+    const bar = await nav.boundingBox()
+    assert.ok(action.y + action.height <= bar.y, 'Booking action covered by bottom bar')
+    assert.equal(bar.y + bar.height, 800)
+  }
+  await click('Create sample order')
+  await at('/orders/one')
+  await link('My Orders')
+  assert.equal(await nav.locator('[aria-current]').innerText(), 'My Orders')
+  await click('Older')
+  await at('/orders?page=1')
+  await page.locator('a[href="/orders/two?page=1"]').click()
+  await at('/orders/two?page=1')
+  await link('← My Orders')
+  await at('/orders?page=1')
+  await click('Newer')
+  await at('/orders')
+  await page.locator('a[href="/orders/one"]').click()
   await page.selectOption('select', 'two')
   await at('/orders/two')
   await page.goBack()
-  await at('/book')
+  await at('/orders/one')
   await page.waitForFunction(() => document.querySelector('select')?.value === 'one')
   await page.goForward()
   await at('/orders/two')
@@ -77,7 +114,11 @@ async function check(width) {
   await page.getByText('Tracking unavailable').waitFor()
   await visit('/orders')
   await at('/orders')
-  for (const path of ['/home', '/admin/fleet', '/unknown', '/account', '/login']) {
+  assert.equal(await nav.locator('[aria-current]').innerText(), 'My Orders')
+  await link('Book Delivery')
+  await at('/book')
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  for (const path of ['/home', '/admin/fleet', '/unknown', '/login']) {
     await visit(path)
     await at('/book')
   }
@@ -88,6 +129,7 @@ async function check(width) {
   await signIn()
   await at('/admin/fleet')
   await page.getByText('No drivers in the fleet yet.').waitFor()
+  assert.equal(await nav.count(), 0)
   await visit('/orders')
   await at('/admin/fleet')
   await click('Sign out')
@@ -106,7 +148,7 @@ async function check(width) {
 }
 
 try {
-  await Promise.all([360, 1280].map(check))
+  await Promise.all([320, 390, 768, 1280].map(check))
 } finally {
   await browser.close()
   await server.close()

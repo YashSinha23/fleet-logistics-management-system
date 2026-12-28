@@ -1,11 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
-import { cancelOrder, createOrder, listOrders, PAGE_SIZE } from '../orderApi.js'
-
-const sample = {
-  pickup: { address: 'Midtown pickup', latitude: 40.758, longitude: -73.98 },
-  delivery: { address: 'Empire State Building', latitude: 40.7484, longitude: -73.9857 },
-}
+import { cancelOrder, listOrders, PAGE_SIZE } from '../orderApi.js'
 
 export function useOrders(token) {
   const [orders, setOrders] = useState([])
@@ -16,7 +11,8 @@ export function useOrders(token) {
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 && requestedPage <= 2147483647
     ? requestedPage : 0
   const id = orderId || orders[0]?.id || ''
-  const selectOrder = (value) => navigate('/orders/' + encodeURIComponent(value) + (page ? '?page=' + page : ''))
+  const suffix = page ? '?page=' + page : ''
+  const orderUrl = value => '/orders/' + encodeURIComponent(value) + suffix
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
   const [cancellation, setCancellation] = useState(null)
@@ -49,7 +45,6 @@ export function useOrders(token) {
       .then((rows) => {
         if (c.signal.aborted) return
         setOrders(rows)
-
         setError('')
       })
       .catch((e) => {
@@ -60,27 +55,14 @@ export function useOrders(token) {
       })
     return () => c.abort()
   }, [token, page])
-  async function create() {
-    setBusy(true)
-    setError('')
-    try {
-      const item = await createOrder(token, sample)
-      setOrders((old) => [item, ...old])
-      selectOrder(item.id)
-    } catch (e) {
-      setError(e.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return {
     orders,
     id,
-    selectOrder,
+    selectOrder: value => navigate(orderUrl(value)),
     cancel,
     cancellation: cancellation?.id === id ? cancellation : null,
-    create,
+    orderUrl,
+    listUrl: '/orders' + suffix,
     error,
     busy: busy || cancellation?.state === 'sending',
     firstPage: page === 0,

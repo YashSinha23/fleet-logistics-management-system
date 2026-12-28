@@ -4,11 +4,10 @@ import { useAuth } from '../features/auth/useAuth'
 import Header from '../components/layout/Header/Header'
 import Login from '../pages/Login/Login'
 import AdminFleetDashboard from '../pages/AdminFleetDashboard/AdminFleetDashboard'
-import CustomerDashboard from '../pages/CustomerDashboard/CustomerDashboard'
+import CustomerArea from '../pages/Customer/CustomerArea'
 import styles from './App.module.css'
 
-function AppRoutes() {
-  const { session, logout, form } = useAuth()
+function AppRoutes({ session, logout, form }) {
   const navigate = useNavigate()
   const signup = form.signup
 
@@ -34,29 +33,28 @@ function AppRoutes() {
     )
   }
 
-  // Keep the combined tracker until the navigation and Account pages land.
-  const dashboard = <CustomerDashboard token={session.token} logout={logout} />
+  return null
+}
+
+function Layout() {
+  const auth = useAuth()
+  if (auth.session?.role === 'CUSTOMER') {
+    return <CustomerArea token={auth.session.token} logout={auth.logout} />
+  }
   return (
-    <Routes>
-      <Route path="/home" element={<Navigate to="/book" replace />} />
-      <Route path="/book" element={dashboard} />
-      <Route path="/orders" element={dashboard} />
-      <Route path="/orders/:orderId" element={dashboard} />
-      <Route path="/account" element={<Navigate to="/book" replace />} />
-      <Route path="*" element={<Navigate to="/home" replace />} />
-    </Routes>
+    <>
+      <Header />
+      <article className={styles.content}>
+        <AppRoutes {...auth} />
+      </article>
+    </>
   )
 }
 
 export default function App() {
   return (
     <BrowserRouter>
-      <main>
-        <Header />
-        <article className={styles.content}>
-          <AppRoutes />
-        </article>
-      </main>
+      <main><Layout /></main>
     </BrowserRouter>
   )
 }

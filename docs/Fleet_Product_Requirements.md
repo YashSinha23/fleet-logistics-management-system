@@ -1,6 +1,6 @@
 # Fleet product requirements
 
-Round 13 approved the roadmap on 2026-12-28. Planning is complete. Stage 7.3 includes Auth and React automatic sign-in (R34). Stage 7.6 routes customer authentication through Home to /book (R35, R76). Stage 7.4 supports name edits through the API (R38). Account UI is pending. Stage 7.5 enforces R26 at order creation. Customer completion UI is planned for 7.8. Wait for approval before 7.7. Ask before frontend edits and before adding interview cases.
+Round 13 approved the roadmap on 2026-12-28. Planning is complete. Stage 7.3 includes Auth and React automatic sign-in (R34). Stage 7.6 routes customer authentication through Home to /book (R35, R76). Stage 7.4 supports name edits through the API (R38). Stage 7.7 includes responsive navigation, the basic order list, read-only identity and sign-out (R73–R75, R151–R152). Profile editing UI is pending. Stage 7.5 enforces R26 at order creation. Customer completion UI is planned for 7.8. The mobile 7.7A sheet is implemented (R155–R156). Wait for approval before 7.8. Ask before frontend edits and before adding interview cases.
 
 Use this register for decisions, the [handoff](Logistics_Fleet_Management_System_Handoff.md) for stage sequencing and checks, and the [implementation guide](Fleet_Implementation_Guide.md) for working behavior. Stage numbers indicate delivery targets. Locked means agreed scope. Only implementation evidence confirms delivery. Deferred items remain on the roadmap. Revised rows show the current rule. Superseded rows preserve history only. Append future decisions with stable IDs and link any replaced rule.
 
@@ -246,3 +246,5 @@ Provider names, hardware sizing, sample traffic multipliers and specific Shuffle
 | R152 | 7.7–12 | Locked | Reuse the current order list and tracker with individual delivery routes. Full Active and History functionality remains in Stage 12. |
 | R153 | 7.8 | Locked | Center the Account page, allow inline name editing, keep email read-only and include sign-out. |
 | R154 | 7.8 | Locked | Prompt for a missing name when booking with a desktop dialog or mobile bottom sheet. Preserve the draft, allow dismissal and retain access to existing orders. |
+| R155 | 7.7A | Locked | Use split, full-map and expanded-detail states on mobile booking and tracking screens. Hide both bars for full map. Retain bottom navigation in expanded details. Preserve admin and authentication behavior. |
+| R156 | 7.7A | Locked | Only the sheet heading and handle resize the card by dragging. Keep body scrolling independent. Support vertical map swipes and restore split view on a stop or assigned-driver tap without exposing nearby driver details. |

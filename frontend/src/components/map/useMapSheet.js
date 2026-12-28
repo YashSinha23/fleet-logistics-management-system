@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-export default function useFleetSheet() {
+export default function useMapSheet() {
   const [view, setView] = useState('split')
   const start = useRef(null)
   const body = useRef(null)

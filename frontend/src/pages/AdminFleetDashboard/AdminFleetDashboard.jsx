@@ -1,4 +1,4 @@
-import useFleetSheet from './useFleetSheet'
+import useMapSheet from '../../components/map/useMapSheet'
 import DriverDetails from '../../features/adminFleet/DriverDetails/DriverDetails'
 import { filterDrivers, useSelectedDriver } from '../../features/adminFleet/useSelectedDriver'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
@@ -82,7 +82,7 @@ function FleetOverview({ snapshot, drivers, filters, change, select, fit, delaye
 }
 
 export default function AdminFleetDashboard({ token, logout }) {
-  const { view, setView, body, gestures } = useFleetSheet()
+  const { view, setView, body, gestures } = useMapSheet()
   const { snapshot, error, denyAccess } = useAdminFleet(token)
   const [filters, setFilters] = useState({ query: '', activity: '', gps: '' })
   const [id, setId] = useState(null)

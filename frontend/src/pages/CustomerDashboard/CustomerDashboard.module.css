@@ -37,15 +37,4 @@ p.time {
 .time {
   font-size: 13px;
 }
-.sample {
-  margin-top: auto;
-  padding-top: 22px;
-}
-.sample p {
-  margin: 6px 0 15px;
-}
-@media (max-width: 750px) {
-  .sample {
-    padding-top: 12px;
-  }
-}
+.back { color: var(--color-primary); font-weight: 600; text-decoration: none; }

@@ -10,8 +10,36 @@ import { coords } from '../layers/markers'
 import { driverLayer } from '../layers/driverLayer'
 import styles from './FleetMap.module.css'
 
+// A touch immediately after panning can finish without a synthetic click.
+// Only the customer's stops and assigned vehicle opt into this gesture.
+function enableMarkerTap(pin, restore) {
+  const icon = pin.getElement()
+  let start
+  pin.on('click', restore)
+  icon.addEventListener('touchstart', event => {
+    start = event.touches.length === 1 ? event.touches[0] : null
+  }, { passive: true })
+  icon.addEventListener('touchmove', event => {
+    const point = event.touches[0]
+    if (start && (event.touches.length !== 1 ||
+        Math.hypot(start.clientX - point.clientX, start.clientY - point.clientY) >= 10)) start = null
+  }, { passive: true })
+  icon.addEventListener('touchend', event => {
+    const end = event.changedTouches[0]
+    if (start && !event.touches.length && start.identifier === end.identifier &&
+        Math.hypot(start.clientX - end.clientX, start.clientY - end.clientY) < 10 &&
+        icon.closest('[data-view="map"]')) {
+      // With reduced motion the sheet can put a button under the finger immediately.
+      // Consume the synthetic click so it cannot activate that newly exposed button.
+      event.preventDefault()
+      restore()
+    }
+    start = null
+  }, { passive: false })
+}
+
 export default function FleetMap({ order, trip, candidates, overview = false, drivers,
-  selectedId, onSelect, following, onDrag, shownTrip, fitRequest }) {
+  selectedId, onSelect, following, onDrag, shownTrip, fitRequest, onDeliveryMarker }) {
   const host = useRef(),
     mapRef = useRef(),
     vehicle = useRef(),
@@ -69,6 +97,7 @@ export default function FleetMap({ order, trip, candidates, overview = false, dr
 
     const group = L.layerGroup().addTo(map)
     const stops = locationLayer(order).addTo(group)
+    if (onDeliveryMarker) stops.eachLayer(pin => enableMarkerTap(pin, onDeliveryMarker))
     const bounds = stops.getBounds()
     if (trip) {
       const { lines, positionAt } = routeLayer(trip)
@@ -76,6 +105,7 @@ export default function FleetMap({ order, trip, candidates, overview = false, dr
       bounds.extend(lines.getBounds())
       vehicle.current = driverLayer(trip, positionAt)
       vehicle.current.driver.addTo(group)
+      if (onDeliveryMarker) enableMarkerTap(vehicle.current.driver, onDeliveryMarker)
     }
 
     fit.current = (points = []) => {
@@ -93,7 +123,7 @@ export default function FleetMap({ order, trip, candidates, overview = false, dr
       fit.current = null
       group.remove()
     }
-  }, [order?.id, Boolean(trip), searchId, overview, onSelect, onDrag])
+  }, [order?.id, Boolean(trip), searchId, overview, onSelect, onDrag, onDeliveryMarker])
 
   useEffect(() => {
     fleet.current?.update(drivers ?? [])

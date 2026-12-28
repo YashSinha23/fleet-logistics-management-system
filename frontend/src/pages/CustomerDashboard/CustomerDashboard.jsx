@@ -4,23 +4,19 @@ import { searchMessage } from '../../features/tracking/searchMessage'
 import { useOrders } from '../../features/orders/hooks/useOrders'
 import { useDriverCandidates } from '../../features/tracking/hooks/useDriverCandidates'
 import { useTracking } from '../../features/tracking/hooks/useTracking'
-import FleetMap from '../../components/map/FleetMap/FleetMap'
-import Sidebar, { SidebarLink } from '../../components/layout/Sidebar/Sidebar'
+import DeliverySheet from '../Customer/DeliverySheet'
+import { SidebarLink } from '../../components/layout/Sidebar/Sidebar'
 import styles from './CustomerDashboard.module.css'
 
-const labels = {
-  PENDING: 'Finding a driver',
-  ASSIGNED: 'Heading to pickup',
-  IN_TRANSIT: 'Out for delivery',
-  DELIVERED: 'Delivered',
-  CANCELLED: 'Cancelled',
-}
-export default function CustomerDashboard({ token, logout }) {
+import { Link } from 'react-router'
+import { labels, Stops } from '../Customer/Stops'
+
+export default function CustomerDashboard({ token }) {
   const {
     orders,
     id,
     selectOrder,
-    create,
+    listUrl,
     cancel,
     cancellation,
     error,
@@ -46,12 +42,12 @@ export default function CustomerDashboard({ token, logout }) {
   )
   const done = order?.status === 'DELIVERED'
   return (
-    <>
-      <Sidebar>
-        <div className={styles.line}>
-          <small>YOUR DELIVERIES</small>
-          <SidebarLink onClick={logout}>Sign out</SidebarLink>
-        </div>
+    <DeliverySheet order={order} trip={trip} candidates={search.candidates} heading={
+      <div className={styles.line}>
+        <Link className={styles.back} to={listUrl}>← My Orders</Link>
+        <small>TRACKING</small>
+      </div>
+    }>
         {!!orders.length && (
           <select
             aria-label="Select order"
@@ -97,17 +93,7 @@ export default function CustomerDashboard({ token, logout }) {
                     }[order.status] || 'Waiting for the simulated route…'}
               </p>
             )}
-            <div className={styles.stops}>
-              {['pickup', 'delivery'].map((key, i) => (
-                <div className={styles.stop} key={key}>
-                  <b className={styles[key]}>{i ? 'B' : 'A'}</b>
-                  <div>
-                    <small>{key.toUpperCase()}</small>
-                    <div>{order[key].address}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <Stops order={order} />
             {searching && !conflict && !unavailable && search.state !== 'denied' && (
               <CancelOrder
                 key={id}
@@ -126,17 +112,6 @@ export default function CustomerDashboard({ token, logout }) {
           <h1>{unavailable ? 'Tracking unavailable' : busy || id ? 'Loading…' : 'No deliveries here'}</h1>
         )}
         {(error || issue) && <p role="alert">{error || issue}</p>}
-        {firstPage && (
-          <div className={styles.sample}>
-            <small>SIMULATED DELIVERY</small>
-            <p>Midtown → Empire State Building</p>
-            <button disabled={busy} onClick={create}>
-              Create sample order
-            </button>
-          </div>
-        )}
-      </Sidebar>
-      <FleetMap order={order} trip={trip} candidates={search.candidates} />
-    </>
+    </DeliverySheet>
   )
 }

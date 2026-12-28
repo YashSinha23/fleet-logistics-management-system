@@ -64,6 +64,7 @@ try {
         return route.fulfill({ path: dist + (path === '/' ? '/index.html' : path) })
       if (path.endsWith('/login')) return route.fulfill({ json: { accessToken: customerToken } })
       assert.equal(req.headers().authorization, 'Bearer ' + customerToken)
+      if (path.endsWith('/auth/me')) return route.fulfill({ json: { fullName: 'Test Customer' } })
       calls.push(path)
       if (path.endsWith('/orders')) return route.fulfill({ json: orders })
       const [, , , , id, action] = path.split('/'),
@@ -130,6 +131,8 @@ try {
     await page.fill('[name=email]', 'me@example.test')
     await page.fill('[name=password]', 'Examplepass123!')
     await click('Sign in')
+    await page.getByRole('link', { name: 'My Orders', exact: true }).click()
+    await page.locator('a[href="/orders/cancel"]').click()
     await see('2 nearby drivers')
     await fits()
     // Decline confirmation first, then confirm and wait beyond the next search interval.
@@ -179,6 +182,8 @@ try {
     await page.fill('[name=email]', 'me@example.test')
     await page.fill('[name=password]', 'Examplepass123!')
     await click('Sign in')
+    await page.getByRole('link', { name: 'My Orders', exact: true }).click()
+    await page.locator('a[href="/orders/cancel"]').click()
     await select('denied')
     await see('Tracking unavailable')
     await see('This account cannot perform that action.')
@@ -191,6 +196,7 @@ try {
       const b = await pin.boundingBox()
       assert(b.x >= box.x && b.x + b.width <= box.x + box.width, JSON.stringify({ width, box, b }))
     }
+    await page.getByRole('link', { name: 'Account', exact: true }).click()
     await click('Sign out')
     await see('Track a delivery')
     assert.deepEqual(errors, [])

@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 7.6. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 7.7A. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -944,7 +944,7 @@ At widths up to 750 px the admin dashboard divides the area below the brand head
 
 Swipe up from the handle or Fleet overview header, or tap the handle, for full-screen stats. Swiping the contents scrolls inside the card in either view without resizing it. Fleet overview and Sign out stay fixed above one scrolling area for counts, filters and drivers. Search keeps stats expanded. Swipe down on the header or tap the handle to return to split view. Fit fleet, Follow driver and Show route also reveal the map. The slide takes 280 ms unless reduced motion is enabled.
 
-AdminFleetDashboard uses useFleetSheet for touch handling and CSS Modules for layout. The map stays mounted and Leaflet preserves the centre during admin resizing. To repeat the Chrome touch check, run `npm run test:admin` in frontend. The 390 × 650 emulation verified map expansion and restoration, full stats, pinned header during scrolling, filtering and tapping a driver to reopen details. The browser fixture uses simulated API responses. Physical phone and Safari behaviour remain unverified.
+AdminFleetDashboard uses the shared useMapSheet for touch handling and CSS Modules for layout. The map stays mounted and Leaflet preserves the centre during admin resizing. To repeat the Chrome touch check, run `npm run test:admin` in frontend. The 390 × 650 emulation verified map expansion and restoration, full stats, pinned header during scrolling, filtering and tapping a driver to reopen details. The browser fixture uses simulated API responses. Physical phone and Safari behaviour remain unverified.
 
 **Map requirements.** The user wants a signed-in ADMIN to see the entire fleet together on a live map, including assigned, waiting, repositioning, on-break and stale vehicles. Distinguish stale last-known points and list drivers without usable positions. Use the authenticated Gateway and backend ADMIN authorization. Never expose internal service keys to the browser. Verify anonymous access returns 401 and CUSTOMER and DISPATCHER return 403 even via direct API calls. Keep customer discovery limited to eligible nearby candidates for the customer's pending order. Request explicit frontend approval before editing the UI. Existing stage numbers stay unchanged.
 
@@ -1018,17 +1018,39 @@ Expect 409 PROFILE_INCOMPLETE and an unchanged list. PATCH /auth/me with `{"full
 
 App.jsx uses React Router BrowserRouter. Signed-out visitors see /login or /register. Opening a protected or unknown URL without a session replaces it with /login. Successful customer authentication goes through /home to /book (R76). Admins use /admin/fleet. Wrong-role and unknown paths go to the current role's landing page. These checks choose screens. Gateway and backend authorization still protect the data.
 
-Until 7.7, /book and /orders share the existing dashboard. useOrders.js puts the selection in /orders/:orderId and preserves pagination in ?page=. Back and Forward restore selection. /account is reserved and redirects customers to /book until 7.8. No new navigation bar, profile form or booking interface yet. Future hosting must serve index.html for browser routes while preserving API and tile proxy paths.
+In 7.6, /book and /orders shared the existing dashboard. useOrders.js puts the selection in /orders/:orderId and preserves pagination in ?page=. Back and Forward restore selection. The 7.6 Account redirect was replaced with a read-only summary in 7.7. Future hosting must serve index.html for browser routes while preserving API and tile proxy paths.
 
 useAuth.js retains the session only in memory. A full reload or a new tab requires login. JWT expiry or a 401 for the current bearer clears the session, unmounts the dashboard and stops polling. A 403 retains the session. FleetMap resets its empty view without animation to prevent an outstanding Leaflet zoom during route teardown.
 
-**Local evidence.** From frontend run npm ci if dependencies are missing, then npm test and npm run test:routing. The 18 Node tests and Vite build passed. Vite ignored a React Router use-client directive. The first phone run exposed a Leaflet reset error. After the fix the routing script passed twice at 360 and 1280 pixels using real Chrome and Vite preview with intercepted API and map responses. It checks direct loads, history, protected routes, role separation, missing orders, sign-out, reload and expiry. Run node scripts/signup-regression.mjs, npm run test:search and npm run test:admin for the other suites. All four existing Chrome scripts passed on the final build. No live backend run or root Maven verification was performed for this frontend part.
+**Local evidence.** From frontend run npm ci if dependencies are missing, then npm test and npm run test:routing. The 18 Node tests and Vite build passed. Vite ignored a React Router use-client directive. The first phone run exposed a Leaflet reset error. After the fix the routing script passed twice at 360 and 1280 pixels using real Chrome and Vite preview with intercepted API and map responses. It checks direct loads, history, protected routes, role separation, missing orders, sign-out, reload and expiry. Run node scripts/signup-regression.mjs, npm run test:search and npm run test:admin for the other suites. All four existing Chrome scripts passed on the final build. No live backend run was performed by the assistant for 7.6. The owner later confirmed root verification.
 
-**Manual check.** Run the usual local stack with Auth, Gateway, Order and map services. Run npm run dev in frontend and use its printed origin. Open /orders while signed out and expect /login. Toggle registration and test Back and Forward. Sign in as a customer and expect /book. Select two existing deliveries, verify the URL and use Back to restore the first. Refresh and expect /login. Sign in as admin and expect /admin/fleet. Sign out and use Back. No private data should reappear. Stop Vite with Ctrl+C. No test order is required.
+**Manual check.** Run the usual local stack with Auth, Gateway, Order and map services. Run npm run dev in frontend and use its printed origin. Open /orders while signed out and expect /login. Toggle registration and test Back and Forward. Sign in as a customer and expect /book. Open My Orders and select a delivery, choose a second delivery in the tracker and use Back to restore the first. Refresh and expect /login. Sign in as admin and expect /admin/fleet. Sign out and use Back. No private data should reappear. Stop Vite with Ctrl+C. No test order is required.
+
+## Stage 7 Part 7 — Customer navigation and order list
+
+App.jsx mounts CustomerArea.jsx for customers only. The existing login and admin header stays separate. A single navigation element shows Home, Book Delivery, My Orders and Account in the desktop header or in a fixed bottom bar at 750px and below. The active route is highlighted, including My Orders while tracking. Home and the Fleet logo redirect to /book. The initials link opens /account. GET /api/v1/auth/me supplies the display name. A missing name falls back to an email initial. This interim Account view shows identity and sign-out. Inline editing and the booking completion prompt belong to 7.8.
+
+DeliveryPages.jsx shows sample stops and the existing map on /book. Create sample order posts the original Midtown to Empire State Building request and opens /orders/:orderId. No custom address inputs yet. A 409 on creation shows a profile reminder. My Orders uses the existing paginated order API. Choose a card to open CustomerDashboard with the existing map, cancellation and driver search. The return link preserves ?page=. Stops.jsx shares the two addresses and status labels. Active and History tabs remain planned for Stage 12.
+
+**Manual verification.** Start the local Compose stack and usual application services with updated Auth and Order, Gateway on 8090 and OSRM on 5000. From frontend run npm run dev. Sign in as a customer, verify the four header links, active state, initials and Home redirect. With a complete disposable profile create a sample order or open an existing card in My Orders. Verify stops and tracking, return to the same list page and check Older and Newer when available. Use mobile emulation at 320 and 390 pixels. Confirm one fixed bottom bar, reachable map controls and booking button, then open Account and sign out. Admin sign-in should show only the original fleet dashboard. Cancel any eligible pending test order and stop Vite with Ctrl+C. Sample creation persists an order.
+
+**Evidence.** Owner confirmed 7.6 root clean verify passed, committed and pushed 61e16b6. GitHub CI was processing. For 7.7, npm test passed 18/18. npm run test:routing built the app and checked 320, 390, 768 and 1280 pixels including pagination, same-page return, history, role isolation and mobile button clearance. The initial booking preview height was refined in 7.7 and replaced by the 7.7A split layout. Chrome scripts signup-regression, search-regression, admin-regression and selection-regression passed with simulated APIs and tiles. No live backend test for this part. Root Maven and CI await owner confirmation.
+
+## Stage 7 Part 7A — Mobile customer map and delivery sheet
+
+This refinement belongs to 7.7. It does not change the numbered roadmap totals. At 750px and below, DeliverySheet.jsx hosts the booking and tracking maps in three states. Split view divides the space between the header and bottom bar evenly. A quick downward map swipe hides the card and both bars. Swipe up, tap Show details or tap pickup, drop-off or the assigned driver to restore split view. Empty map taps and anonymous nearby drivers do not open a profile. A slow drag pans and two fingers zoom. Full map is also available as a button.
+
+Swipe the handle or heading up to expand details above the bottom bar. Swipe the same area down to go back one state. Tapping the handle toggles expanded details. Only the body scrolls, including at its boundaries. The title stays fixed. My Orders, Account and authentication remain normal pages. The desktop sidebar stays alongside the map.
+
+The admin gesture hook moved to src/components/map/useMapSheet.js with its original rules. The admin layout, fleet selection and data flow are unchanged. Customer.module.css controls customer transitions over 280ms and disables them for reduced motion. FleetMap.jsx listens only on customer stops and assigned vehicle markers for reopening. A full-map touch consumes the follow-up click so it cannot activate a control exposed by an instantaneous transition.
+
+**Local checks.** In frontend run npm test, npm run build and node scripts/delivery-sheet-regression.mjs. The 18 Node tests and production build passed. Chrome touch emulation passed at 390×740 with motion and 320×640 with reduced motion. The script checks actual panel bounds, slow pan gestures, pinch zoom, empty-map taps, both stops, driver taps, native scrolling at both boundaries, fixed header, bottom navigation and alternative buttons. Existing routing, signup, search, admin and selection regression scripts passed, including the original admin touch test. Browser tests used simulated API data and map tiles. No physical phone or live backend run was performed for 7.7A.
+
+**Manual verification.** Use the 7.7 startup steps. On mobile, open Book Delivery, check the split, full map and expanded card states and restore from each stop. In My Orders choose a delivery with an assigned driver. Repeat the swipes and tap the driver in full map. Scroll long content from inside the card, then drag the header separately. Check navigation remains available in expanded details and the page behind stays still. Enable reduced motion and repeat marker taps. At desktop width verify the side-by-side layout. Sign in as admin and repeat the fleet overview, sign-out header, list scroll, driver marker and selection checks. Sign out and stop Vite. No new order is needed.
 
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 7.6. Profile completion UI is approved for 7.8. Some historical verification results remain outstanding. Wait for approval before 7.7. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 7.7A. Profile completion UI is approved for 7.8. Some historical verification results remain outstanding. Wait for approval before 7.8. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 
@@ -1046,7 +1068,7 @@ Each numbered list gives the parts of that stage in order. For example, the thir
 4. Read and edit profile (API implemented and locally tested)
 5. Existing customer onboarding (backend tested, UI pending)
 6. Protected routing and Home redirect (implemented and locally tested)
-7. Desktop header and mobile bottom bar
+7. Desktop header and mobile bottom bar, including 7.7A mobile delivery sheets (implemented and locally tested)
 8. Account page
 9. Frontend CI and responsive authentication tests
 
