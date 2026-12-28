@@ -47,3 +47,15 @@ Run 41f0ae79bc returned 100 unique drivers. The work breakdown was 96 waiting, 2
 **Follow-up — what if drivers move while the counts are calculated?** A single SQL statement reads the rows with one database timestamp. The service builds both sets of totals from the same rows it returns. Separate queries could otherwise see different fleet states during an update.
 
 **Trade-off.** The snapshot describes the latest information Fleet received. A delayed event can make the GPS look stale even when the vehicle is moving. GPS age alone cannot diagnose the cause.
+
+## Stage 6A Part 4 | One completed route, two different views
+
+**Interview question.** How do you stop an admin from seeing a driver's previous delivery while still letting a customer see where their parcel was delivered?
+
+**Short answer.** The customer follows an order. The administrator follows a driver whose assignment can change. I kept completed snapshots keyed by order for customer tracking and restricted the admin lookup to the driver's current assignment. I also checked the assignment again after fetching the addresses and route because the driver could finish or switch jobs during those calls.
+
+**Why a driver ID alone is insufficient.** Suppose a request starts while a driver handles order A. The driver finishes A and receives B before the route response returns. A response for A might still contain valid coordinates but would put the wrong customer's stops on the selected driver's map.
+
+**Implementation.** Fleet gets the current assignment, then Order and Simulation match driver, order and assignment together. Simulation returns only the active published GPS snapshot. Private movement during an outage and completed history stay out of this lookup. Fleet checks again after the network calls. A released driver returns 204. A changed assignment returns 409 so the caller can refresh. This avoids holding database locks during network requests. A response is still a point-in-time observation, so the UI must also ignore responses for a selection it has since abandoned.
+
+**Evidence.** The isolated delivery run 3234eaa671 verified the route at pickup, during Simulation downtime and after recovery. When delivery finished, the admin trip returned 204 while the customer's completed map survived a second restart. A separate controlled test changed the assignment between Fleet reads and verified 409. Simulation tests rejected mismatched IDs. This was a lifecycle design challenge tested locally, not a reported production data leak.

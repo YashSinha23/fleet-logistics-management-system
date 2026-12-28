@@ -148,6 +148,9 @@ WHERE m.order_id='$orderId' AND m.milestone='DeliveryReached' AND r.recorded_at 
     Write-Host 'PASS: driver resumed roaming and the completed map stayed at delivery.'
 }
 if ($CheckRestart) {
+    Read-Admin "$driverPath/trip" 204 | Out-Null
+    Assert-Condition ($null -eq (Read-Admin $driverPath).assignment) 'Completed assignment still attached.'
+    Write-Host 'PASS: completed customer route is absent from active admin trip.'
     Restart-Simulation
     Wait-For 'the completed map to survive another restart' {
         (Invoke-Api GET $mapPath 200).trip.progress -eq 2

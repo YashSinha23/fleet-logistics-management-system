@@ -42,6 +42,10 @@ class TripMap {
         completed.putAll(history);
     }
 
+    synchronized Snapshot active(UUID order) {
+        return active.get(order);
+    }
+
     synchronized Snapshot find(UUID order) {
         return active.getOrDefault(order, completed.get(order));
     }

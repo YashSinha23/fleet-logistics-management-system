@@ -103,6 +103,14 @@ class TripWorker {
         store.save(FILE, new State(journeys, Set.copyOf(finished), map.history()));
     }
 
+    // Only published positions are visible. Never fall back to completed map history.
+    synchronized TripMap.Snapshot activeMap(UUID driver, UUID assignment, UUID order) {
+        Trip trip = trips.get(driver);
+        if (trip == null || !assignment.equals(trip.event.assignmentId()) || !order.equals(trip.event.orderId()))
+            return null;
+        return map.active(order);
+    }
+
     @KafkaListener(topics = FLEET_TOPIC, groupId = "simulation-trips-v1")
     public synchronized void assign(ConsumerRecord<String, String> record) {
         var e = json.readValue(record.value(), DriverAssigned.class);

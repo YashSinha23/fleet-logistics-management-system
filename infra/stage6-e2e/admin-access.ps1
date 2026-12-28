@@ -24,16 +24,21 @@ function Assert-AdminAccess([string]$Bearer, [int]$Expected, [string]$Method = '
         foreach ($path in @('/api/v1/admin/fleet/access', '/api/v1/admin/fleet')) {
             Assert-AdminResponse "$base$path" $Bearer $Expected $Method
         }
+        $unknown = "$base/api/v1/admin/fleet/drivers/00000000-0000-0000-0000-000000000001"
+        $status = if ($Expected -eq 200) { 404 } else { $Expected }
+        Assert-AdminResponse $unknown $Bearer $status $Method
+        Assert-AdminResponse "$unknown/trip" $Bearer $status $Method
     }
 }
 
-function Assert-AdminResponse([string]$Uri, [string]$Bearer, [int]$Expected, [string]$Method) {
+function Assert-AdminResponse([string]$Uri, [string]$Bearer, [int]$Expected, [string]$Method = 'GET') {
     $headers = @{}
     if ($Bearer) { $headers.Authorization = "Bearer $Bearer" }
     try {
         $response = Invoke-WebRequest $Uri -UseBasicParsing -Method $Method -Headers $headers
         $code = $response.StatusCode
     } catch {
+        if ($null -eq $_.Exception.Response) { throw }
         $code = [int]$_.Exception.Response.StatusCode
     }
     Assert-Condition ($code -eq $Expected) "$Uri expected $Expected, got $code"
@@ -100,4 +105,10 @@ Assert-Condition ($delivery.activity -eq 'DELIVERING' -and $delivery.gpsHealth -
     $delivery.position.latitude -eq 40.75) 'Lost last-known delivery position.'
 Assert-Condition ($unknown.activity -eq 'UNKNOWN' -and $unknown.gpsHealth -eq 'FRESH') 'Unknown activity hid valid GPS.'
 Assert-Condition (@($snapshot.drivers | Where-Object { $null -eq $_.position }).Count -eq 2) 'Missing or future GPS exposed.'
+$idlePath = "/api/v1/admin/fleet/drivers/$($unknown.driverId)"
+$details = Invoke-Api GET $idlePath 200
+Assert-Condition ($details.driver.driverId -eq $unknown.driverId -and $details.available -and
+    $null -eq $details.assignment -and $null -eq $details.registrationCode) 'Idle driver details missing.'
+Assert-AdminResponse "$gateway$idlePath/trip" $token 204
+Write-Host 'PASS: missing drivers returned 404. Idle driver returned details and 204 for active trip.'
 Write-Host 'PASS: 100 drivers, 96 fresh, 2 stale, 2 without usable positions. Activity and GPS remain independent.'

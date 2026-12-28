@@ -27,7 +27,9 @@ class GatewaySecurityTests {
     private JwtDecoder jwtDecoder;
 
     @ParameterizedTest
-    @ValueSource(strings = {"/api/v1/admin/fleet/access", "/api/v1/admin/fleet"})
+    @ValueSource(strings = {"/api/v1/admin/fleet/access", "/api/v1/admin/fleet",
+            "/api/v1/admin/fleet/drivers/00000000-0000-0000-0000-000000000001",
+            "/api/v1/admin/fleet/drivers/00000000-0000-0000-0000-000000000001/trip"})
     void adminAccessRejectsAnonymousAndOtherRolesBeforeProxying(String path) throws Exception {
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
         for (String role : new String[]{"CUSTOMER", "DISPATCHER", "TRACKING_SERVICE"}) {

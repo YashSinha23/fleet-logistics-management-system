@@ -93,6 +93,7 @@ class TripGpsTest {
         assertFalse(delivery.reachedAt().isAfter(reconnect));
         assertEquals(c, map.find(order).position());
         assertEquals(2, map.find(order).progress());
+        assertNull(worker.activeMap(driver, assignment, order));
         verify(roaming).release(driver, c, true);
 
         // Reopen the pre-acknowledgement checkpoint. Tracking already accepted pickup.
@@ -150,6 +151,10 @@ class TripGpsTest {
         worker.assign(new ConsumerRecord<>(FLEET_TOPIC, 0, 1L, order.toString(), json.writeValueAsString(event)));
         worker.tick();
         assertEquals(visible, map.find(order));
+        assertEquals(visible, worker.activeMap(driver, assignment, order));
+        assertNull(worker.activeMap(driver, UUID.randomUUID(), order));
+        assertNull(worker.activeMap(driver, assignment, UUID.randomUUID()));
+        assertNull(worker.activeMap(UUID.randomUUID(), assignment, order));
         when(gps.online(driver)).thenReturn(true);
         doReturn(CompletableFuture.completedFuture(null)).when(reports).send(eq(driver), any(), any());
         worker.tick();

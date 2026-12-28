@@ -225,8 +225,8 @@ The approved plan (1A–5A) keeps the existing sidebar and map layout, uses colo
 | --- | --- | --- |
 | 1 | Local admin provisioning, authentication and access checks | Maven passed (fd82d7f). GitHub CI was processing at the last update. |
 | 2 | Report waiting and repositioning activity and integrate Fleet state | Maven passed (2ab8964). CI was processing at the last update. |
-| 3 | Snapshot, statistics and GPS health | Locally verified. Root Maven and CI pending. |
-| 4 | Selected driver and active trip APIs | Next |
+| 3 | Snapshot, statistics and GPS health | Maven passed (b05188a). CI was processing at the last update. |
+| 4 | Selected driver and active trip APIs | Locally verified. Root Maven and CI pending. |
 | 5 | Role-based navigation and dashboard layout | Requires frontend approval |
 | 6 | Vehicle movement and colours | Requires frontend approval |
 | 7 | Search, filters, selection, routes and follow mode | Requires frontend approval |
@@ -274,6 +274,31 @@ Health measures the age of the latest Fleet fix. Tracking's dispatcher alert als
 
 See [the testing guide](Fleet_Implementation_Guide.md#stage-6a-part-3--admin-fleet-snapshot) for the isolated and Postman checks.
 
+#### Stage 6A Part 4 — Selected driver and active trip
+
+Both endpoints require ADMIN at Gateway and Fleet. Responses use Cache-Control no-store. No schema, event, customer API or frontend change. The fleet overview still runs independently of Order and Simulation.
+
+| GET path under `/api/v1/admin/fleet` | Response |
+| --- | --- |
+| `/drivers/{driverId}` | One driver's snapshot fields under driver, asOf, optional registrationCode, available, breakUntil and optional assignment (assignmentId, orderId, assignedAt, pickupAcceptedAt). Availability checks the operator flag, break and active work. GPS freshness and pickup distance can still prevent dispatch. |
+| `/drivers/{driverId}/trip` | driverId, assignment, stops (pickup and delivery address and coordinates), routeStatus and optional route (toPickup, toDelivery, roadMeters, position, progress, observedAt). Progress 0–1 covers pickup and 1–2 covers delivery. |
+
+AdminTripReader reads the active assignment from Fleet. Order's internal stops endpoint verifies the forwarded admin token and matches driver, assignment and order against an ASSIGNED or IN_TRANSIT row. It returns no customer identity. Simulation's internal route endpoint requires X-Simulation-Key and checks the same three identifiers against TripWorker. It reads only TripMap's active, published snapshot. During GPS loss this preserves the last visible position. Neither internal path is routed through Gateway. Fleet rechecks assignment ownership after the HTTP calls without holding a database transaction open.
+
+| Result | Meaning and future UI handling |
+| --- | --- |
+| 200 READY | Show both route legs. GPS freshness still comes from driver details. |
+| 200 PENDING | The order projection or first visible route has not caught up. Keep the selection and refresh. Stops may be null. |
+| 200 UNAVAILABLE | Stops are available but Simulation failed or its key is missing. Clear route geometry. |
+| 204 | Known driver with no current assignment. Clear all trip details. |
+| 404 | Unknown driver UUID. Refresh the fleet list. |
+| 409 | Assignment changed during lookup. Discard the response and request current details again. |
+| 503 | Fleet could not read Order. Keep driver details available separately. |
+
+**Local evidence.** Isolated admin run b1251bd1cd verified 401/403 restrictions at Gateway and Fleet, missing driver 404, idle details, 204 and the 100-driver snapshot. Run 3234eaa671 used real Kafka, PostgreSQL, six Java services and OSRM. At pickup for order 790e8bd2-1df5-4864-ba04-fdf6073ec8cb both addresses matched and both leg point counts agreed with customer tracking. Anonymous internal route access was denied. Route status changed from READY to UNAVAILABLE and back to READY across a Simulation restart. After the 2,392.5 m trip, the driver's assignment cleared, the admin trip returned 204 and the customer's completed map survived a second restart. Replay left two notices and one summary. All 13 focused tests passed (5 Gateway, 3 snapshot, 3 trip reader, 2 Simulation GPS), including a simulated assignment change during the request.
+
+See [driver and trip verification](Fleet_Implementation_Guide.md#stage-6a-part-4--selected-driver-and-active-trip) for the Postman and isolated tests.
+
 **Map requirements.** The user wants a signed-in ADMIN to see the entire fleet together on a live map, including assigned, waiting, repositioning, on-break and stale vehicles. Distinguish stale last-known points and list drivers without usable positions. Use the authenticated Gateway and backend ADMIN authorization. Never expose internal service keys to the browser. Verify anonymous access returns 401 and CUSTOMER and DISPATCHER return 403 even via direct API calls. Keep customer discovery limited to eligible nearby candidates for the customer's pending order. Request explicit frontend approval before editing the UI. Existing stage numbers stay unchanged.
 
 The learning sequence is: PostgreSQL transactions/locking, Docker/Compose, Kafka/consumer groups/outbox, resilience/idempotency, Redis, Python ML tools, then Kubernetes and observability. Teach these with project-specific examples as each stage requires them.
@@ -293,7 +318,7 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Next — confirm outstanding checks and implement Stage 6A Part 4, selected driver details and active trip APIs. Ask before any frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+**Next — confirm outstanding checks and plan Stage 6A Part 5, role-based navigation and the admin dashboard. Obtain explicit frontend approval before implementation. Ask before any frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
 
 ### Stage 6 Part 10 — Burst verification
 
@@ -1026,4 +1051,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed local checks. Parts 4–8 and Stages 7–15 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed local checks. Parts 5–8 and Stages 7–15 are pending.
