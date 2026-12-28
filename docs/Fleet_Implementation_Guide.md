@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the working implementation through Stage 7.2. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the backend implementation through Stage 7.4. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -38,7 +38,7 @@ An HTTP response confirms what that service has done so far. Kafka consumers fin
 
 ### 1. Identity and order creation
 
-A customer registers with fullName, email and password at `POST /api/v1/auth/register`. Registration creates a CUSTOMER. Auth hashes passwords. Login at `POST /api/v1/auth/login` returns an RS256 access token valid for 30 minutes. Gateway and protected services verify tokens using Auth's public keys at `/.well-known/jwks.json`. The subject identifies the user and the role controls permission.
+A customer registers with fullName, email and password at `POST /api/v1/auth/register`. Registration creates a CUSTOMER and returns a signed session immediately. Auth hashes passwords. Login at `POST /api/v1/auth/login` returns an RS256 access token valid for 30 minutes. Gateway and protected services verify tokens using Auth's public keys at `/.well-known/jwks.json`. The subject identifies the user and the role controls permission.
 
 A customer submits a bearer token and this JSON to `POST /api/v1/orders` on the Gateway.
 
@@ -452,7 +452,7 @@ The user confirmed 8A Maven passed (137e449) with CI processing. This step keeps
 
 **How the customer flow works**
 
-1. App calls useAuth. Login collects the form values and calls submit. In registration mode authApi registers the customer first, then signs in only on success. The token stays in React memory. Signing out clears it and unmounts the dashboard.
+1. App calls useAuth. Login collects the form values and calls submit. In registration mode authApi sends fullName, email and password and uses the registration token directly. The token stays in React memory. Signing out clears it and unmounts the dashboard.
 2. CustomerDashboard calls useOrders to load 20 orders at a time. The hook selects the first result, manages pagination, creates the same Midtown sample and selects the new order. A page change aborts the previous list request.
 3. useTracking receives the token and selected order ID. It requests the current snapshot immediately, then schedules the next poll about five seconds from the previous start, with a one-second minimum delay after completion. Results only apply to the selected order. Switching orders or signing out aborts the request and clears the timer.
 4. A delivered or cancelled order stops polling. HTTP 401, 403 and 404 stop updates and report the error. Transient failures retain the previous snapshot and retry. The dashboard passes the matching order and trip to FleetMap as before.
@@ -966,15 +966,39 @@ RegisterRequest strips outer whitespace from fullName before @NotBlank and @Size
 {"fullName":"  María Rivera  ","email":"s7p2@example.test","password":"ExamplePassphrase123!"}
 ```
 
-Expect 201 with id, normalized email and CUSTOMER role. Check the trimmed name with `SELECT full_name, role FROM users WHERE email = 's7p2@example.test';` in auth_db. Repeat for 409. Omit fullName or use null, blank or 151 letters with a fresh email for 400 and no row. POST /api/v1/auth/login with only email and password for 200 and a token. Manual registration persists a customer. Automated tests roll back.
+Expect 201 with id, normalized email, CUSTOMER role and the session fields described in 7.3. Check the trimmed name with `SELECT full_name, role FROM users WHERE email = 's7p2@example.test';` in auth_db. Repeat for 409. Omit fullName or use null, blank or 151 letters with a fresh email for 400 and no row. POST /api/v1/auth/login with only email and password for 200 and a token. Manual registration persists a customer. Automated tests roll back.
 
-**Integration checkpoint.** The React signup form still sends only credentials and receives 400 until updated. Existing login remains available. Recommend integrating signup and automatic sign-in together after 7.3 with explicit owner approval.
+The updated signup form is covered under 7.3.
 
-**Evidence.** Owner confirmed 7.1 root Maven passed and pushed 5c78c06. CI was processing. For 7.2, Java 21 offline Auth module tests passed 17/17, including six CustomerRegistrationTests using MockMvc with Spring Security and PostgreSQL. These cover invalid names, trimmed international input at the limit, duplicate protection and attempted role selection. Four edited scripts passed syntax checks. Gateway and full end-to-end runs were not performed. Root verification and CI await the owner.
+**Evidence.** Owner confirmed 7.1 root Maven passed and pushed 5c78c06. CI was processing. For 7.2, Java 21 offline Auth module tests passed 17/17, including six CustomerRegistrationTests using MockMvc with Spring Security and PostgreSQL. These cover invalid names, trimmed international input at the limit, duplicate protection and attempted role selection. Four edited scripts passed syntax checks. Gateway and full end-to-end runs were not performed. Root Maven passed for 7.2. CI was processing.
+
+## Stage 7 Part 3 — Automatic sign-in API
+
+RegistrationService saves the customer and calls JwtTokenService.issue in one transaction. If signing fails, the insert rolls back so the email remains available. A lost response after commit is different. Use normal login if the account already exists. RegisterResponse retains id, email and role and adds accessToken, tokenType (Bearer) and expiresAt. The signed customer JWT has the same 30-minute lifetime as login. No second password submission is needed.
+
+**Check through Gateway.** Start PostgreSQL and Kafka, Auth with local keys, Order and Gateway. Repeat the 7.2 Postman example with a new test email. From the 201 response use accessToken directly as the Bearer token on GET http://127.0.0.1:8090/api/v1/orders/health before any login. Expect 200, then 401 with No Auth. Duplicate and invalid signup requests return 409 and 400 respectively without a token. Clear the local token after testing. Manual registration persists an account.
+
+**Verification.** Owner confirmed 7.2 root Maven passed and pushed 365d18a. CI was processing. For 7.3, Java 21 offline Auth tests passed 19/19 with PostgreSQL. CustomerRegistrationTests covers the response and error paths. AuthFlowTests verifies the signup JWT against the published key without logging in, including identity, role, expiry and signature tampering. RegistrationRollbackTests simulates an encoder failure and checks that the email is unused. Live Gateway verification, root Maven and CI are unconfirmed for 7.3.
+
+**React signup (R34).** Login.jsx adds full name only during signup, trims it, limits it to 150 characters and checks password length (12 characters minimum, 72 UTF-8 bytes maximum). Both modes support Show/Hide. authApi.js uses the token returned by the selected endpoint. useAuth keeps it in memory and opens the existing tracker for customers. Home and Book Delivery navigation (R35, R76) is pending.
+
+**Browser verification.** From frontend run `npm test`, `npm run build` and `node scripts/signup-regression.mjs` with Chrome installed. All 18 unit tests and the build passed. Intercepted browser tests at 360 and 1280 pixels covered invalid input, duplicate email, retry, bearer use on orders, no extra login and logout. Existing search, admin and selection scripts passed. No live browser-to-Gateway run was performed.
+
+**Manual check.** With the updated Auth, Gateway, Order and local Compose services running, run `npm run dev` from frontend. Open the printed URL and choose Create a customer account. Use a fresh test email and valid name and password. In DevTools Network expect one registration POST (201), then authorized orders (200) without a login POST. Sign out and sign back in with email and password only. A duplicate signup should show the existing-email message. Sign out and stop Vite with Ctrl+C. The test account remains in auth_db.
+
+## Stage 7 Part 4 — Customer profile API
+
+Owner confirmed signup worked after restarting Auth. Restart both Auth and Gateway after 7.4. Old running instances can keep serving the prior contract even after recompilation.
+
+GatewaySecurityConfig and AuthSecurityConfig restrict GET and PATCH /api/v1/auth/me to CUSTOMER. Auth uses the existing Spring OAuth2 resource server stack with its local RSA public key, issuer and audience (AuthJwtConfig). CustomerProfileController resolves the signed subject, checks current role and enabled status, and returns only id, email and fullName. A legacy customer may have a null name. UserAccount.rename updates the name and updated_at only when the trimmed value changes. Hibernate dynamic updates limit writes to changed fields. No schema change. Other supplied fields cannot change ownership, role, email or password. The React Account page is still planned.
+
+**Postman check.** Start local PostgreSQL, Auth with its existing credentials and keys, then Gateway. Use -Duser.timezone=UTC in the Java VM options if PostgreSQL rejects Asia/Calcutta. POST http://localhost:8090/api/v1/auth/login with No Auth and raw JSON containing an existing customer email and password. Copy accessToken from the 200 response. Use Bearer Token on GET http://localhost:8090/api/v1/auth/me and save the original name. Expect 200 and your own profile. PATCH the same URL with Content-Type application/json and `{"fullName":"  María Rivera  "}`. Expect 200 and the trimmed name. GET again to confirm persistence. Blank, missing, null and over-150 names return 400. No token returns 401 and admin or dispatcher tokens return 403. Restore the original nonblank name with PATCH or use a disposable account. Clear the local token.
+
+**Evidence.** Java 21 offline package for Auth and Gateway passed 24 Auth and 7 Gateway tests, including ProfileApiTests and GatewaySecurityTests. With UTC, isolated HTTP checks on ports 18481 and 18490 passed registration, authenticated read, rename, read-back, anonymous 401 and blank-name 400. The disposable schema was dropped and temporary services stopped. Owner root verification and CI results for 7.3 and 7.4 remain unconfirmed. Next is 7.5 existing customer onboarding. Discuss frontend integration before editing.
 
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 7.2. Some historical verification results remain outstanding. Wait for owner approval before Stage 7.3, automatic sign-in. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 7.4 including React signup and the profile API. Some historical verification results remain outstanding. Wait for approval before 7.5. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 
@@ -988,8 +1012,8 @@ Each numbered list gives the parts of that stage in order. For example, the thir
 
 1. Profile migration (implemented and locally tested)
 2. Registration with full name (implemented and locally tested)
-3. Automatic sign-in
-4. Read and edit profile
+3. Automatic sign-in (API and React locally tested separately)
+4. Read and edit profile (API implemented and locally tested)
 5. Existing customer onboarding
 6. Protected routing and Home redirect
 7. Desktop header and mobile bottom bar

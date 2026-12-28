@@ -51,11 +51,13 @@ class CustomerRegistrationTests {
                 .andExpect(jsonPath("$.email").value(email))
                 .andExpect(jsonPath("$.role").value("CUSTOMER"))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist())
-                .andExpect(jsonPath("$.accessToken").doesNotExist());
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.expiresAt").isNotEmpty());
 
         mvc.perform(post("/api/v1/auth/register").contentType("application/json")
                         .content(payload(",\"fullName\":\"Other Name\"")))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.accessToken").doesNotExist());
         assertEquals(name, jdbc.queryForObject(
                 "SELECT full_name FROM users WHERE email = ?", String.class, email));
     }
@@ -69,7 +71,7 @@ class CustomerRegistrationTests {
         }
         mvc.perform(post("/api/v1/auth/register").contentType("application/json")
                         .content(payload(field)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.accessToken").doesNotExist());
         assertEquals(0, jdbc.queryForObject(
                 "SELECT count(*) FROM users WHERE email = ?", Integer.class, email));
     }

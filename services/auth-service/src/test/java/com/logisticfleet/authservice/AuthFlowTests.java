@@ -52,6 +52,13 @@ class AuthFlowTests {
     private EntityManager entityManager;
 
     @Test
+    void registrationIssuesVerifiableCustomerTokenWithoutLogin() throws Exception {
+        RegisterResponse user = registration.register(new RegisterRequest(
+                "New Customer", UUID.randomUUID() + "@example.test", "ExamplePassphrase123!"));
+        verifySession(user, new LoginResponse(user.accessToken(), user.tokenType(), user.expiresAt()));
+    }
+
+    @Test
     void issuedTokenVerifiesWithPublishedPublicKey() throws Exception {
         String email = "jwt-" + UUID.randomUUID() + "@example.test";
         String password = "ExamplePassphrase123!";
@@ -61,6 +68,10 @@ class AuthFlowTests {
         LoginResponse login = loginService.login(
                 new LoginRequest(email, password));
 
+        verifySession(user, login);
+    }
+
+    private void verifySession(RegisterResponse user, LoginResponse login) throws Exception {
         RSAKey publishedKey = (RSAKey) JWKSet
                 .parse(jwksController.jwks())
                 .getKeyByKeyId("auth-local-1");
@@ -74,6 +85,9 @@ class AuthFlowTests {
         Jwt verified = decoder.decode(login.accessToken());
 
         assertEquals("Bearer", login.tokenType());
+        assertEquals(verified.getExpiresAt().getEpochSecond(), login.expiresAt().getEpochSecond());
+        assertFalse(verified.hasClaim("email"));
+        assertFalse(verified.hasClaim("fullName"));
         assertEquals(user.id().toString(), verified.getSubject());
         assertEquals("CUSTOMER", verified.getClaimAsString("role"));
         assertEquals("http://localhost:8081", verified.getIssuer().toString());

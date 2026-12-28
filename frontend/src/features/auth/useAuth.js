@@ -9,6 +9,7 @@ export function useAuth() {
   const [signup, setSignup] = useState(false)
 
   async function submit(credentials) {
+    setError('')
     setBusy(true)
     try {
       const token = await authenticate(credentials, signup)

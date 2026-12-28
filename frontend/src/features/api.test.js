@@ -25,11 +25,14 @@ test('a cancellation conflict preserves the order status error', async (t) => {
   })
 })
 
-test('registration precedes sign-in and neither request sends a bearer token', async (t) => {
+test('signup and login each use one request and return its token', async (t) => {
   const request = t.mock.method(globalThis, 'fetch', async () =>
     Response.json({ accessToken: 'abc' }),
   )
-  assert.equal(await authenticate(credentials, true), 'abc')
+  const signup = { ...credentials, fullName: 'Test Customer', password: 'ExamplePassphrase123!' }
+  assert.equal(await authenticate(signup, true), 'abc')
+  assert.equal(request.mock.callCount(), 1)
+  assert.equal(await authenticate(credentials), 'abc')
   assert.deepEqual(
     request.mock.calls.map((call) => call.arguments[0]),
     ['/api/v1/auth/register', '/api/v1/auth/login'],
@@ -39,7 +42,7 @@ test('registration precedes sign-in and neither request sends a bearer token', a
   } of request.mock.calls) {
     assert.equal(options.method, 'POST')
     assert.equal(options.headers.Authorization, undefined)
-    assert.deepEqual(JSON.parse(options.body), credentials)
+    assert.deepEqual(JSON.parse(options.body), options === request.mock.calls[0].arguments[1] ? signup : credentials)
   }
 })
 

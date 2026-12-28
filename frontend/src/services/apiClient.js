@@ -11,7 +11,9 @@ export default async function api(path, token, body, signal, method = body ? 'PO
   })
   if (!res.ok) {
     const messages = {
-      400: 'Check your email and password format.',
+      400: path === 'auth/register'
+        ? 'Check your full name, email and password.'
+        : 'Check your email and password format.',
       401: token ? 'Session expired. Sign in again.' : 'Check your email and password.',
       403: 'This account cannot perform that action.',
       404: 'Order unavailable.',

@@ -4,6 +4,25 @@
 .form button[type='button'] {
   margin: auto;
 }
+.password {
+  position: relative;
+}
+.form .password input {
+  padding-right: 72px;
+}
+.form .password button,
+.form .password button:hover {
+  position: absolute;
+  inset: 1px 1px 1px auto;
+  width: auto;
+  background: transparent;
+  color: var(--color-primary);
+  font-size: 14px;
+}
+.form .hint {
+  margin: -10px 0 18px;
+  font-size: 13px;
+}
 @media (max-width: 750px) {
   .form input {
     font-size: 16px;

@@ -40,6 +40,20 @@ class GatewaySecurityTests {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "PATCH"})
+    void profileRequiresCustomerBeforeProxying(String method) throws Exception {
+        var request = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request(
+                org.springframework.http.HttpMethod.valueOf(method), "/api/v1/auth/me");
+        mvc.perform(request).andExpect(status().isUnauthorized());
+        for (String role : new String[]{"ADMIN", "DISPATCHER", "TRACKING_SERVICE"}) {
+            when(jwtDecoder.decode(role)).thenReturn(Jwt.withTokenValue(role)
+                    .header("alg", "RS256").subject("test-user").claim("role", role).build());
+            mvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + role))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
     @Test
     void authenticatedUserWithoutARoleGetsForbidden() throws Exception {
         String token = "test-token-without-role";

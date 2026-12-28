@@ -6,6 +6,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
@@ -17,11 +18,16 @@ public class RegistrationService {
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
 
-    public RegistrationService(UserRepository users, PasswordEncoder passwordEncoder) {
+    private final JwtTokenService tokens;
+
+    public RegistrationService(UserRepository users, PasswordEncoder passwordEncoder,
+                               JwtTokenService tokens) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
+        this.tokens = tokens;
     }
 
+    @Transactional
     public RegisterResponse register(RegisterRequest request) {
         if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new ResponseStatusException(
@@ -39,7 +45,9 @@ public class RegistrationService {
 
         try {
             UserAccount saved = users.saveAndFlush(account);
-            return new RegisterResponse(saved.getId(), saved.getEmail(), saved.getRole());
+            LoginResponse session = tokens.issue(saved);
+            return new RegisterResponse(saved.getId(), saved.getEmail(), saved.getRole(),
+                    session.accessToken(), session.tokenType(), session.expiresAt());
         } catch (DataIntegrityViolationException exception) {
             if (isUniqueViolation(exception)) {
                 throw duplicateEmail();

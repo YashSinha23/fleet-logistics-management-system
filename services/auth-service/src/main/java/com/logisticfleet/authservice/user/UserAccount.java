@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "users")
 public class UserAccount {
 
@@ -70,6 +71,13 @@ public class UserAccount {
 
     public String getEmail() {
         return email;
+    }
+
+    public void rename(String name) {
+        if (!name.equals(fullName)) {
+            fullName = name;
+            updatedAt = Instant.now();
+        }
     }
 
     public String getFullName() {
