@@ -56,6 +56,7 @@ class ProfileApiTests {
         mvc.perform(get(ME).header("Authorization", bearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.fullName").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.profileComplete").value(false))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
         String body = """
                 {"fullName":"  María Rivera  ","id":"%s","email":"changed@example.test","role":"ADMIN"}
@@ -63,6 +64,7 @@ class ProfileApiTests {
         mvc.perform(patch(ME).header("Authorization", bearer).contentType("application/json").content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.fullName").value("María Rivera"))
+                .andExpect(jsonPath("$.profileComplete").value(true))
                 .andExpect(jsonPath("$.id").value(owner.getId().toString()))
                 .andExpect(jsonPath("$.email").value(owner.getEmail()));
         em.flush();

@@ -2,6 +2,8 @@ package com.logisticfleet.orderservice.order;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,13 +28,16 @@ import java.util.Optional;
 @RequestMapping("/api/v1/orders")
 public class OrderController {
 
+    private final BookingProfileCheck profiles;
     private final OrderRepository orders;
     private final OrderCreationService orderCreation;
     private final OrderCancellationService orderCancellation;
 
     public OrderController(
+            BookingProfileCheck profiles,
             OrderRepository orders, OrderCreationService orderCreation, OrderCancellationService orderCancellation
     ) {
+        this.profiles = profiles;
         this.orders = orders;
         this.orderCreation = orderCreation;
         this.orderCancellation = orderCancellation;
@@ -45,10 +50,19 @@ public class OrderController {
             @Valid @RequestBody CreateOrderRequest request
     ) {
         UUID customerId = customerIdFrom(token);
+        profiles.requireComplete(customerId, token.getTokenValue());
         Order saved = orderCreation.create(
                 customerId, request.pickup().toLocation(), request.delivery().toLocation());
 
         return toResponse(saved);
+    }
+
+    @ExceptionHandler(BookingProfileCheck.IncompleteProfile.class)
+    ProblemDetail incompleteProfile() {
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                "Add your full name before booking a delivery.");
+        problem.setProperty("code", "PROFILE_INCOMPLETE");
+        return problem;
     }
 
     private UUID customerIdFrom(Jwt token) {

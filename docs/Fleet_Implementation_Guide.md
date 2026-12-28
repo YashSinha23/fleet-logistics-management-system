@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the backend implementation through Stage 7.4. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the backend implementation through Stage 7.5. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -952,7 +952,7 @@ AdminFleetDashboard uses useFleetSheet for touch handling and CSS Modules for la
 
 Auth owns the name in auth_db. Flyway applies V2__add_customer_full_name.sql after V1. The nullable users.full_name column stores up to 150 characters. NULL means no name supplied. The ck_users_full_name_nonblank constraint rejects empty strings and values consisting only of PostgreSQL whitespace. UserAccount.getFullName() reads the JPA mapping. No phone, completion flag, backfill, JWT or API changes.
 
-An existing customer can still sign in without a name. As of 7.2, public registration requires a name. Existing customers will complete missing details before booking in 7.5. Admin and dispatcher onboarding stays unchanged (R24–R27, R39).
+An existing customer can still sign in without a name. As of 7.2, public registration requires a name. Existing customers must complete missing details before booking. Admin and dispatcher onboarding stays unchanged (R24–R27, R39).
 
 **Local verification.** With Java 21, Compose PostgreSQL, local credentials and Auth keys, run `mvn -pl services/auth-service test` from the repository root. All 11 tests passed with zero failures, errors or skips. CustomerProfileTests creates a disposable schema, applies V1, inserts all three roles, upgrades to V2, compares every original field and checks that a repeat migration applies nothing. The test drops its schema afterward. Transactional cases cover NULL, a 150-character international name, 151 characters, empty strings, spaces and mixed whitespace. Existing Auth flow and admin tests passed. Local auth_db retains V2. Root verification passed at 5c78c06. CI was processing.
 
@@ -990,15 +990,33 @@ RegistrationService saves the customer and calls JwtTokenService.issue in one tr
 
 Owner confirmed signup worked after restarting Auth. Restart both Auth and Gateway after 7.4. Old running instances can keep serving the prior contract even after recompilation.
 
-GatewaySecurityConfig and AuthSecurityConfig restrict GET and PATCH /api/v1/auth/me to CUSTOMER. Auth uses the existing Spring OAuth2 resource server stack with its local RSA public key, issuer and audience (AuthJwtConfig). CustomerProfileController resolves the signed subject, checks current role and enabled status, and returns only id, email and fullName. A legacy customer may have a null name. UserAccount.rename updates the name and updated_at only when the trimmed value changes. Hibernate dynamic updates limit writes to changed fields. No schema change. Other supplied fields cannot change ownership, role, email or password. The React Account page is still planned.
+GatewaySecurityConfig and AuthSecurityConfig restrict GET and PATCH /api/v1/auth/me to CUSTOMER. Auth uses the existing Spring OAuth2 resource server stack with its local RSA public key, issuer and audience (AuthJwtConfig). CustomerProfileController resolves the signed subject, checks current role and enabled status, and returns id, email, fullName and (from 7.5) profileComplete. A legacy customer may have a null name. UserAccount.rename updates the name and updated_at only when the trimmed value changes. Hibernate dynamic updates limit writes to changed fields. No schema change. Other supplied fields cannot change ownership, role, email or password. The React Account page is still planned.
 
 **Postman check.** Start local PostgreSQL, Auth with its existing credentials and keys, then Gateway. Use -Duser.timezone=UTC in the Java VM options if PostgreSQL rejects Asia/Calcutta. POST http://localhost:8090/api/v1/auth/login with No Auth and raw JSON containing an existing customer email and password. Copy accessToken from the 200 response. Use Bearer Token on GET http://localhost:8090/api/v1/auth/me and save the original name. Expect 200 and your own profile. PATCH the same URL with Content-Type application/json and `{"fullName":"  María Rivera  "}`. Expect 200 and the trimmed name. GET again to confirm persistence. Blank, missing, null and over-150 names return 400. No token returns 401 and admin or dispatcher tokens return 403. Restore the original nonblank name with PATCH or use a disposable account. Clear the local token.
 
-**Evidence.** Java 21 offline package for Auth and Gateway passed 24 Auth and 7 Gateway tests, including ProfileApiTests and GatewaySecurityTests. With UTC, isolated HTTP checks on ports 18481 and 18490 passed registration, authenticated read, rename, read-back, anonymous 401 and blank-name 400. The disposable schema was dropped and temporary services stopped. Owner root verification and CI results for 7.3 and 7.4 remain unconfirmed. Next is 7.5 existing customer onboarding. Discuss frontend integration before editing.
+**Evidence.** Java 21 offline package for Auth and Gateway passed 24 Auth and 7 Gateway tests, including ProfileApiTests and GatewaySecurityTests. With UTC, isolated HTTP checks on ports 18481 and 18490 passed registration, authenticated read, rename, read-back, anonymous 401 and blank-name 400. The disposable schema was dropped and temporary services stopped. Owner confirmed root clean verify passed through 7.4, committed and pushed 96b5a22. GitHub CI was processing.
+
+## Stage 7 Part 5 — Existing customer onboarding (R26)
+
+GET and PATCH /api/v1/auth/me now return profileComplete alongside id, email and fullName. CustomerProfileController derives it from a nonblank saved name. No column, backfill or JWT change. Older accounts can sign in, inspect orders and cancel eligible orders while incomplete. Only new booking requires completion.
+
+OrderController calls BookingProfileCheck before the order and outbox transaction. It sends the caller's bearer token to Auth at AUTH_SERVICE_URL (default http://127.0.0.1:8081) on every creation attempt. Only the matching id and completion flag are used. A false flag returns 409 with code PROFILE_INCOMPLETE. Auth 401/403 are preserved. An unavailable Auth service, mismatched identity or missing flag returns 503. Connection and read timeouts are 1.5 and 2.5 seconds. Restart updated Auth before Order. Old Auth instances lack the new flag.
+
+**Manual check.** Start PostgreSQL, Auth, Order and Gateway with existing settings. For a local isolated test leave the Order publisher off. In Postman use http://localhost:8090/api/v1 and raw application/json. POST /auth/login with No Auth and the email and password of a disposable legacy customer missing a name. Use its 200 accessToken as Bearer for every subsequent request. GET /auth/me should show false. GET /orders should return 200. POST /orders with this body.
+
+```json
+{"pickup":{"address":"Midtown","latitude":40.753,"longitude":-73.984},"delivery":{"address":"Chelsea","latitude":40.745,"longitude":-73.995}}
+```
+
+Expect 409 PROFILE_INCOMPLETE and an unchanged list. PATCH /auth/me with `{"fullName":"   "}` should return 400. With `{"fullName":"María Rivera"}` expect 200 and true. Repeat the POST without signing in again for 201. No bearer should return 401. Manual completion and a successful order persist. Cancel a pending test via POST /orders/{id}/cancel with no body. Clear the token and restore usual profiles.
+
+**Evidence.** Offline Java 21 package passed 24 Auth, 17 Order and 5 event contract tests. ProfileApiTests and OrderApiIntegrationTests cover the flag, malformed or mismatched responses and retry. A live isolated Gateway, Auth and Order run used two disposable PostgreSQL schemas with UTC and publishing disabled. Verified legacy login and list, 409 with zero orders and outbox rows, PATCH then 201 with the same token and exactly one order and one outbox row. Stopping test Auth produced 503 without more writes. Test processes stopped and schemas removed. Root Maven and GitHub CI for 7.5 await the owner.
+
+**Frontend checkpoint.** Discuss before editing. The current client treats 409 as an order status conflict. Handle PROFILE_INCOMPLETE separately, offer name completion at booking, preserve the draft and let the customer retry. Keep existing orders accessible. Account page and navigation remain planned.
 
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 7.4 including React signup and the profile API. Some historical verification results remain outstanding. Wait for approval before 7.5. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through the Stage 7.5 backend. Frontend onboarding awaits discussion. Some historical verification results remain outstanding. Wait for approval before 7.6. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 
@@ -1014,7 +1032,7 @@ Each numbered list gives the parts of that stage in order. For example, the thir
 2. Registration with full name (implemented and locally tested)
 3. Automatic sign-in (API and React locally tested separately)
 4. Read and edit profile (API implemented and locally tested)
-5. Existing customer onboarding
+5. Existing customer onboarding (backend tested, UI pending)
 6. Protected routing and Home redirect
 7. Desktop header and mobile bottom bar
 8. Account page

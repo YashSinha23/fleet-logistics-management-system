@@ -28,9 +28,10 @@ public class CustomerProfileController {
         this.users = users;
     }
 
-    public record Profile(UUID id, String email, String fullName) {
+    public record Profile(UUID id, String email, String fullName, boolean profileComplete) {
         static Profile from(UserAccount account) {
-            return new Profile(account.getId(), account.getEmail(), account.getFullName());
+            String name = account.getFullName();
+            return new Profile(account.getId(), account.getEmail(), name, name != null && !name.isBlank());
         }
     }
 

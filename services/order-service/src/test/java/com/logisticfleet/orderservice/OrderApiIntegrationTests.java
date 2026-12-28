@@ -2,7 +2,15 @@ package com.logisticfleet.orderservice;
 
 import com.logisticfleet.orderservice.order.Order;
 import com.logisticfleet.orderservice.order.OrderRepository;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -114,6 +122,57 @@ class OrderApiIntegrationTests {
                 SELECT COUNT(*) FROM order_outbox
                 WHERE order_id = :id AND payload ->> 'eventType' = 'OrderCancelled'
                 """).param("id", orderId).query(Long.class).single();
+    }
+
+    private static HttpServer auth;
+
+    @DynamicPropertySource
+    static void profileServer(DynamicPropertyRegistry registry) throws IOException {
+        auth = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        auth.start();
+        registry.add("AUTH_SERVICE_URL", () -> "http://127.0.0.1:" + auth.getAddress().getPort());
+    }
+
+    @AfterAll
+    static void stopAuth() {
+        if (auth != null) auth.stop(0);
+    }
+
+    @Test
+    void profileCompletionUnlocksBookingWithTheSameToken() throws Exception {
+        UUID id = UUID.randomUUID();
+        String bearer = customerAuth("legacy-customer", id);
+        var responses = new java.util.concurrent.ConcurrentLinkedQueue<>(java.util.List.of(
+                "{}", "{\"id\":\"" + UUID.randomUUID() + "\",\"profileComplete\":true}",
+                "{\"id\":\"" + id + "\",\"profileComplete\":false}",
+                "{\"id\":\"" + id + "\",\"profileComplete\":true}"));
+        auth.createContext("/api/v1/auth/me", exchange -> {
+            try (exchange) {
+                if (!bearer.equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+                    exchange.sendResponseHeaders(401, -1);
+                    return;
+                }
+                byte[] bytes = responses.remove().getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        });
+        String body = """
+                {"pickup":{"address":"Midtown","latitude":40.753,"longitude":-73.984},
+                 "delivery":{"address":"Chelsea","latitude":40.745,"longitude":-73.995}}
+                """;
+        var booking = post("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, bearer)
+                .contentType("application/json").content(body);
+        mvc.perform(booking).andExpect(status().isServiceUnavailable());
+        mvc.perform(booking).andExpect(status().isServiceUnavailable());
+        mvc.perform(booking).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROFILE_INCOMPLETE"));
+        mvc.perform(get("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        mvc.perform(booking).andExpect(status().isCreated());
+        assertEquals(1L, jdbc.sql("SELECT count(*) FROM orders WHERE customer_id = ?")
+                .param(id).query(Long.class).single());
     }
 
     private String customerAuth(String token, UUID userId) {

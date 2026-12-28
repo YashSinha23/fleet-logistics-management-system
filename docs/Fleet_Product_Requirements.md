@@ -1,6 +1,6 @@
 # Fleet product requirements
 
-Round 13 approved the roadmap on 2026-12-28. Planning is complete. Stage 7.3 includes Auth and React automatic sign-in (R34). Home navigation (R35, R76) remains pending. Stage 7.4 supports name edits through the API (R38). Account UI is pending. Wait for approval before 7.5. Ask before frontend edits and before adding interview cases.
+Round 13 approved the roadmap on 2026-12-28. Planning is complete. Stage 7.3 includes Auth and React automatic sign-in (R34). Home navigation (R35, R76) remains pending. Stage 7.4 supports name edits through the API (R38). Account UI is pending. Stage 7.5 enforces R26 at order creation. Customer completion UI awaits discussion before 7.6. Ask before frontend edits and before adding interview cases.
 
 Use this register for decisions, the [handoff](Logistics_Fleet_Management_System_Handoff.md) for stage sequencing and checks, and the [implementation guide](Fleet_Implementation_Guide.md) for working behavior. Stage numbers indicate delivery targets. Locked means agreed scope. Only implementation evidence confirms delivery. Deferred items remain on the roadmap. Revised rows show the current rule. Superseded rows preserve history only. Append future decisions with stable IDs and link any replaced rule.
 
