@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the working implementation through Stage 6 Part 9. This guide is self-contained. The separate Logistics_Fleet_Management_System_Handoff.md tracks the roadmap, run configurations and verification steps.
+This guide covers the working implementation through Stage 7.1. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -948,7 +948,215 @@ AdminFleetDashboard uses useFleetSheet for touch handling and CSS Modules for la
 
 **Map requirements.** The user wants a signed-in ADMIN to see the entire fleet together on a live map, including assigned, waiting, repositioning, on-break and stale vehicles. Distinguish stale last-known points and list drivers without usable positions. Use the authenticated Gateway and backend ADMIN authorization. Never expose internal service keys to the browser. Verify anonymous access returns 401 and CUSTOMER and DISPATCHER return 403 even via direct API calls. Keep customer discovery limited to eligible nearby candidates for the customer's pending order. Request explicit frontend approval before editing the UI. Existing stage numbers stay unchanged.
 
-The remaining sequence is 7 Redis and resilience → 8 first backend checkpoint → 9 dispatch enhancements → 10 ML ETA and delays → 11 AI operations assistant → 12 Kubernetes and scaling → 13 CI/CD and observability → 14 React showcase → 15 final evidence. The handoff contains the full verification procedure.
+## Stage 7 Part 1 — Customer profile storage
+
+Auth owns the name in auth_db. Flyway applies V2__add_customer_full_name.sql after V1. The nullable users.full_name column stores up to 150 characters. NULL means no name supplied. The ck_users_full_name_nonblank constraint rejects empty strings and values consisting only of PostgreSQL whitespace. UserAccount.getFullName() reads the JPA mapping. No phone, completion flag, backfill, JWT or API changes.
+
+An existing customer can still sign in without a name. Registration leaves the name unset until 7.2. Existing customers will complete missing details before booking in 7.5. Admin and dispatcher onboarding stays unchanged (R24–R27, R39).
+
+**Local verification.** With Java 21, Compose PostgreSQL, local credentials and Auth keys, run `mvn -pl services/auth-service test` from the repository root. All 11 tests passed with zero failures, errors or skips. CustomerProfileTests creates a disposable schema, applies V1, inserts all three roles, upgrades to V2, compares every original field and checks that a repeat migration applies nothing. The test drops its schema afterward. Transactional cases cover NULL, a 150-character international name, 151 characters, empty strings, spaces and mixed whitespace. Existing Auth flow and admin tests passed. Local auth_db retains V2. Root verification and CI await owner confirmation.
+
+## Approved implementation plan
+
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 7.1. Some historical verification results remain outstanding. Wait for owner approval before Stage 7.2, registration with full name. Ask before editing frontend files.
+
+Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
+
+**Through Stage 13** — Add timing and error logging during MVP work. Keep customer identity separate from recipient details. The booking path goes from selected addresses through a validated quote to a single order and simulated payment. Reuse the current search, assignment and tracking pipeline. The price is fixed at confirmation. ETA can change.
+
+**Stages 14–17** — Use a separate FastAPI service for policy retrieval. Import approved Markdown into PostgreSQL with pgvector. Combine similarity and keyword matches, cite the relevant sections and preserve keyword search without inference. Keep hosted evaluation out of routine CI.
+
+**Stages 18–20** — Measure before caching. Keep authoritative writes in PostgreSQL. Demonstrate a free remote deployment or the approved scheduled fallback.
+
+### Stage 7 — Customer identity and navigation
+
+1. Profile migration (implemented and locally tested)
+2. Registration with full name
+3. Automatic sign-in
+4. Read and edit profile
+5. Existing customer onboarding
+6. Protected routing and Home redirect
+7. Desktop header and mobile bottom bar
+8. Account page
+9. Frontend CI and responsive authentication tests
+
+### Stage 8 — Custom locations
+
+1. Geoapify backend configuration
+2. Autocomplete
+3. Manhattan validation
+4. Reverse geocoding
+5. Local Shuffle dataset
+6. OSRM preview API
+7. Book Delivery page
+8. Draggable pins
+9. Address and route synchronization
+10. Failure and integration tests
+
+### Stage 9 — Delivery details and quote
+
+1. Delivery schema
+2. Sender and recipient
+3. Unit and instructions
+4. Pricing configuration
+5. OSRM mileage calculation
+6. Initial ETA range
+7. Quote validation API
+8. Review UI
+9. Record estimate and outcome data
+10. Calculation and integration tests
+
+### Stage 10 — Booking and simulated payment
+
+1. Payment schema
+2. Idempotent booking reference
+3. Server-side quote validation
+4. Atomic order and payment
+5. Assignment event integration
+6. Single confirmation action
+7. Open tracking
+8. Multiple active bookings
+9. Duplicate and recovery tests
+
+### Stage 11 — Cancellation and exceptions
+
+1. State machine
+2. Assigned cancellation
+3. Pickup race
+4. Release and stop simulation
+5. Idempotent refund
+6. Three-minute timeout
+7. Retries and automatic cancellation
+8. GPS failure and recovery
+9. Updated ETA
+10. Concurrency and failure tests
+
+### Stage 12 — Orders and notifications
+
+1. Customer order APIs
+2. Active and History tabs
+3. Order detail
+4. Route and payment history
+5. Repeat with fresh quote
+6. Notification events
+7. Read state
+8. Global bell and inbox
+9. Customer journey regression
+
+### Stage 13 — Admin operations and MVP
+
+1. Admin order API and access checks
+2. Search and filters
+3. Timeline
+4. Status counts
+5. Alerts API
+6. Orders page
+7. Alerts page
+8. Approved customer policies and FAQs
+9. Complete local Compose setup
+10. MVP monitoring and clean demo
+
+### Stage 14 — AI infrastructure
+
+1. Free provider and hardware evaluation
+2. Python FastAPI service
+3. PostgreSQL and pgvector
+4. SQLAlchemy and Alembic
+5. Document and vector schema
+6. Embedding integration
+7. Local inference
+8. Hosted inference
+9. Provider configuration
+10. Gateway authorization and Python CI
+
+### Stage 15 — Knowledge retrieval
+
+1. Corpus layout
+2. Markdown parsing
+3. Chunking
+4. Metadata
+5. Embeddings
+6. Vector storage
+7. Semantic search
+8. PostgreSQL full-text search
+9. Hybrid result fusion
+10. Incremental imports and offline CI
+
+### Stage 16 — Ask Fleet V1
+
+1. Context construction
+2. Grounded generation
+3. Citations
+4. Unsupported questions
+5. Ephemeral chat
+6. Customer chat UI
+7. Injection and access tests
+8. Keyword fallback
+9. 20 reviewed questions
+10. Release verification
+
+### Stage 17 — Advanced retrieval
+
+1. Expand evaluation set
+2. Exact vector baseline
+3. HNSW experiments
+4. Chunk-size tests
+5. Reranking
+6. Query rewriting
+7. Context optimization
+8. Recall@K and MRR
+9. Grounding citations and latency
+10. Comparative report
+
+### Stage 18 — Observability and performance
+
+1. Structured logging and correlation
+2. Application metrics
+3. Prometheus
+4. Grafana
+5. Distributed tracing
+6. Kafka monitoring
+7. AI monitoring
+8. Load tests
+9. Baseline report
+
+### Stage 19 — Redis and resilience
+
+1. Redis setup
+2. Address cache subject to terms
+3. Route cache
+4. Expiry and invalidation
+5. Concurrent reads
+6. Redis outage recovery
+7. Circuit breakers and safe retries
+8. Before-and-after tests
+
+### Stage 20 — Portfolio V1
+
+1. Zero-spend hosting assessment
+2. Container optimization
+3. Configuration and secrets
+4. Deployment pipeline
+5. Remote demo
+6. Security and regression checks
+7. Architecture and API docs
+8. Recording and benchmark evidence
+9. Interview and resume evidence
+
+### Beyond Portfolio V1
+
+- Stage 21 — Read-only AI tools for the customer’s own orders
+- Stage 22 — Saved addresses and customer enhancements
+- Stage 23 — Dispatcher dashboard and manual assignment
+- Stage 24 — Business analytics and reports
+- Stage 25 — Traffic simulation and dynamic pricing
+- Stage 26 — ML for ETA and delays
+- Stage 27 — Demand forecasting and fleet optimization
+- Stage 28 — Confirmed AI booking and cancellation workflows
+- Stage 29 — Admin AI operations
+- Stage 30 — Kubernetes and horizontal scaling
+- Stage 31 — Final frontend showcase
+- Stage 32 — Final verification and evidence
 
 ## How to continue this guide
 

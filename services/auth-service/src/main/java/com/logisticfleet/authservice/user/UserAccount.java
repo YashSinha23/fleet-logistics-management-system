@@ -20,6 +20,9 @@ public class UserAccount {
     @Column(nullable = false, length = 320)
     private String email;
 
+    @Column(name = "full_name", length = 150)
+    private String fullName;
+
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
 
@@ -62,6 +65,10 @@ public class UserAccount {
 
     public String getEmail() {
         return email;
+    }
+
+    public String getFullName() {
+        return fullName;
     }
 
     public String getPasswordHash() {

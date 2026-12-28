@@ -1,6 +1,11 @@
 # Logistics & Fleet Management System — Project Handoff
 
-**Last updated:** 2026-12-26 (Asia/Calcutta)
+**Roadmap approved 2026-12-28**
+
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 7.1. Some historical verification results remain outstanding. Wait for owner approval before Stage 7.2, registration with full name. Ask before editing frontend files.
+
+**Counting progress.** 56 parts implemented through 7.1. The remaining 66 MVP parts, 40 AI parts and 26 Portfolio V1 parts bring the total to 188 through Stage 20. Counts describe scope, not test sign-off or estimated effort.
+
 **Status:** Stage 5 Part 8 passed locally. Its root Maven and CI confirmation is unrecorded. The user confirmed Stage 6 Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. The user confirmed Part 7 Maven passed (5e9d962) with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
 
@@ -8,7 +13,7 @@
 
 At the end of each implementation part, give the user a complete testing guide. Include prerequisites, startup order and profiles, exact requests or commands, expected results, failure and access checks, and how to return the local environment to its usual state.
 
-The user owns frontend decisions. Keep the current basic tracker as it is. Before editing the frontend in any later part, describe the proposed changes and wait for the user's go-ahead. This also applies to frontend work in Stage 6 and Stage 14.
+Recommend frontend integration when the corresponding backend feature is ready, starting with registration and automatic sign-in after 7.3. The user owns frontend decisions. Keep the current basic tracker as it is. Before editing the frontend in any later part, describe the proposed changes and wait for the user's go-ahead. This applies throughout the revised roadmap.
 
 Maintain [Fleet Implementation Guide](Fleet_Implementation_Guide.md) alongside this handoff after every part. It is the standalone explanation for another chatbot. Keep its service flow, code references, examples, verification evidence and limits current without including secrets.
 
@@ -34,9 +39,9 @@ The user's six **non-negotiable outcomes** are:
 5. A frontend that showcases the working backend.
 6. Scaling tools and DevOps.
 
-Every new design decision must be checked against all six. The complete project needs all six; the first backend checkpoint does not mean ML, AI, frontend, or DevOps are optional.
+RAG with pgvector and zero spending are also mandatory. ML and Kubernetes remain in scope after Portfolio V1.
 
-**Confirmed technology direction:** Java 21, Spring Boot 4.2.0, Maven monorepo, PostgreSQL, Kafka, Docker Compose, GitHub Actions basic CI, later Redis and Kubernetes, Python/pandas/scikit-learn/FastAPI for ML, Ollama for AI, React/Vite for the frontend, and later CI/CD expansion, metrics, and tracing. Exact versions/configuration for components other than Spring Boot are not locked. Most operational data is simulated and must be labelled honestly. Stage 5 requires OSRM road routing, a basic React map, and collection of simulated trip data for ML.
+**Confirmed technology direction:** Java 21, Spring Boot 4.2.0, Maven monorepo, PostgreSQL, Kafka, Docker Compose, GitHub Actions basic CI, later Redis and Kubernetes, Python/pandas/scikit-learn/FastAPI for ML, configurable local and free hosted AI, React/Vite for the frontend, and later CI/CD expansion, metrics, and tracing. Exact versions/configuration for components other than Spring Boot are not locked. Most operational data is simulated and must be labelled honestly. Stage 5 requires OSRM road routing, a basic React map, and collection of simulated trip data for ML.
 
 ## 3. Architecture and ownership — locked
 
@@ -68,9 +73,9 @@ The first assignment implementation is directly callable through Fleet and Assig
 
 Normal path: `PENDING → ASSIGNED → IN_TRANSIT → DELIVERED`.
 
-**First backend checkpoint:** `PENDING → CANCELLED` is supported. Cancelling an `ASSIGNED` order is deferred and returns `409 Conflict` in this version. `IN_TRANSIT` and `DELIVERED` cancellation also returns `409 Conflict`.
+**Current implementation through 6A:** `PENDING → CANCELLED` is supported. Cancelling an `ASSIGNED` order is deferred and returns `409 Conflict` in this version. `IN_TRANSIT` and `DELIVERED` cancellation also returns `409 Conflict`.
 
-**After the first checkpoint:** add the previously agreed `ASSIGNED → CANCELLATION_PENDING → CANCELLED` path. `CANCELLATION_PENDING` is a durable temporary state while a worker releases the driver. Order Service is the authority for the race between pickup and cancellation: whichever valid status transition it commits first wins; conflicting later events are ignored or reconciled. Cancelling an assigned order must release its driver. This is a scheduling change, not removal of the agreed feature.
+**Stage 11:** add the previously agreed `ASSIGNED → CANCELLATION_PENDING → CANCELLED` path. `CANCELLATION_PENDING` is a durable temporary state while a worker releases the driver. Order Service is the authority for the race between pickup and cancellation: whichever valid status transition it commits first wins; conflicting later events are ignored or reconciled. Cancelling an assigned order must release its driver. This is a scheduling change, not removal of the agreed feature.
 
 ### Proposed v1 Order database schema, locked for implementation
 
@@ -83,7 +88,7 @@ Keep raw order coordinates as the source of truth. Do **not** store an H3 cell i
 - `POST /api/v1/orders`: pickup and delivery objects, each with address, latitude, and longitude. The service assigns `PENDING`; the client cannot choose status. After Auth integration, `customer_id` comes from the authenticated user, not the request body. Return `201 Created` with ID, locations, status, and timestamps.
 - `GET /api/v1/orders/{orderId}`: authorized retrieval; missing or unauthorized-to-view order returns `404`.
 - `GET /api/v1/orders`: the caller's orders, with optional status filter and pagination. Dispatcher/admin access follows the role policy below.
-- `POST /api/v1/orders/{id}/cancel`, no body: for the first backend checkpoint, from `PENDING`, commit `CANCELLED` and return the cancelled order; from `ASSIGNED`, `IN_TRANSIT`, or `DELIVERED`, return `409 Conflict`. After the checkpoint, add assigned-order cancellation: commit `CANCELLATION_PENDING`, return `202 Accepted`, and start driver release.
+- `POST /api/v1/orders/{id}/cancel`, no body: through Stage 6A, from `PENDING`, commit `CANCELLED` and return the cancelled order; from `ASSIGNED`, `IN_TRANSIT`, or `DELIVERED`, return `409 Conflict`. After the checkpoint, add assigned-order cancellation: commit `CANCELLATION_PENDING`, return `202 Accepted`, and start driver release.
 - Clients cannot directly set arbitrary order states. State changes come from validated business actions/events.
 
 ### Driver selection
@@ -101,9 +106,9 @@ Keep raw order coordinates as the source of truth. Do **not** store an H3 cell i
 - Initial operating area: **Manhattan, New York City**. Fleet seeds **100** reproducible simulated driver records; Simulation Service obtains their IDs through a Fleet API, without reading Fleet's database.
 - Initial trip time factor: **10×**. Moving drivers report positions every **5 seconds**; stationary available drivers send a heartbeat every **30 seconds**. The 90-second assignment freshness limit supersedes an earlier 20-second proposal, which would have incorrectly excluded healthy idle drivers.
 - Stage 5 requires local OSRM with OpenStreetMap road data. Snap simulated starts to reachable Manhattan roads and validate the snap distance. Route driver to pickup and pickup to delivery. Advance along each road geometry using elapsed simulation time and cumulative segment distance. Simulation reports arrivals and Tracking validates them. Stage 3 retains Haversine ranking.
-- Begin collecting labelled synthetic trip records in Stage 5 for Stage 10. Link trip and assignment IDs to pickup and delivery coordinates, road distance, estimated and simulated actual duration, time of day, waiting time, assignment duration, delay factors and completion time. Vary waiting and delays independently of routing estimates. Separate prediction-time features from observed outcomes.
+- Begin collecting labelled synthetic trip records in Stage 5 for Stage 26. Link trip and assignment IDs to pickup and delivery coordinates, road distance, estimated and simulated actual duration, time of day, waiting time, assignment duration, delay factors and completion time. Vary waiting and delays independently of routing estimates. Separate prediction-time features from observed outcomes.
 - Tracking stores accepted raw pings for **7 days** and retains compact completed-trip summaries for reporting and later ML. The exact summary retention duration is not locked.
-- Stage 5 includes a minimal React/Vite map with driver, pickup and delivery markers, road routes and trip status. Poll backend positions every five seconds and interpolate along the route between observations. Stage 14 expands this map into the operations dashboard.
+- Stage 5 includes a minimal React/Vite map with driver, pickup and delivery markers, road routes and trip status. Poll backend positions every five seconds and interpolate along the route between observations. Stage 6A added the admin map. Stage 13 adds order and incident views.
 - Synthetic locations, trip times, delays, and any ML training records must be clearly labelled simulated. NYC TLC data is only a possible external input; taxi trips are not parcel deliveries.
 
 ### Identity and permissions
@@ -127,10 +132,10 @@ All events use `eventId` (UUID), `eventType`, `schemaVersion` (initially `1`), a
 | Producer | Event | Initial consumer(s) | Main purpose |
 | --- | --- | --- | --- |
 | Order | `OrderCreated` | Fleet assignment worker | Start asynchronous assignment. |
-| Order | `OrderCancellationRequested` | Fleet, Simulation | After checkpoint: release an assigned driver and stop movement. |
+| Order | `OrderCancellationRequested` | Fleet, Simulation | Stage 11 — release an assigned driver and stop movement. |
 | Order | `OrderCancelled` | Fleet, Simulation | Record pending-order cancellation and release a racing Fleet claim. |
 | Fleet | `DriverAssigned` | Order, Simulation | Set order `ASSIGNED` and start the virtual trip. |
-| Fleet | `AssignmentReleased` | Order, Simulation | After checkpoint: confirm driver release and finish assigned-order cancellation. |
+| Fleet | `AssignmentReleased` | Order, Simulation | Stage 11 — confirm driver release and finish assigned-order cancellation. |
 | Fleet | `DriverAvailable` | Fleet pending-order retry worker | Retry pending orders. |
 | Simulation | `DriverLocationReported` | Tracking | Submit a synthetic raw location report. |
 | Simulation | `PickupReached`, `DeliveryReached` | Tracking | Report explicit trip milestones. |
@@ -144,7 +149,7 @@ All events use `eventId` (UUID), `eventType`, `schemaVersion` (initially `1`), a
 - **`DriverLocationReported` and `DriverLocationUpdated`**: common envelope plus `driverId`, latitude, longitude, and `recordedAt`; key `driverId`. Tracking emits `DriverLocationUpdated` only after accepting and storing the report. Fleet updates its own latest-location projection; H3 derivation is added in Stage 6 Part 6.
 - **`PickupReached` and `DeliveryReached`**: common envelope plus `orderId`, `assignmentId`, `driverId`, reached time, and reported latitude/longitude; key `orderId`. Tracking calls Order and Fleet APIs using its service JWT to validate the active order, assignment, expected location, and allowed transition. If either API is temporarily unavailable, it delays processing and retries; it does not emit a validated milestone prematurely.
 - **`DeliveryStarted` and `DeliveryCompleted`**: Tracking emits after validating/storing the corresponding milestone; identify order, assignment, driver, and accepted milestone time. Order conditionally changes status. Fleet handles assignment state and makes the driver available after completion.
-- **Cancellation**: first implement `OrderCancelled` for a pending order, with `orderId`, `cancelledAt`, the common envelope, and key `orderId`. Fleet must persist a cancelled-order marker and reject a late `OrderCreated`; if a claim already committed, the cancellation consumer releases that assignment. This compensation is needed **before the checkpoint**, even though the API does not yet accept cancellation of an `ASSIGNED` order. After the checkpoint, add `OrderCancellationRequested` (`orderId`) and `AssignmentReleased` (`orderId`, `assignmentId`, `driverId`, `releasedAt`) for assigned-order cancellation. Duplicate release/cancel events have no second business effect.
+- **Cancellation**: first implement `OrderCancelled` for a pending order, with `orderId`, `cancelledAt`, the common envelope, and key `orderId`. Fleet must persist a cancelled-order marker and reject a late `OrderCreated`; if a claim already committed, the cancellation consumer releases that assignment. This compensation is needed **before the checkpoint**, even though the API does not yet accept cancellation of an `ASSIGNED` order. In Stage 11, add `OrderCancellationRequested` (`orderId`) and `AssignmentReleased` (`orderId`, `assignmentId`, `driverId`, `releasedAt`) for assigned-order cancellation. Duplicate release/cancel events have no second business effect.
 
 ### Reliability and local Kafka defaults
 
@@ -155,7 +160,7 @@ All events use `eventId` (UUID), `eventType`, `schemaVersion` (initially `1`), a
 
 ## 7. Development stages and parts
 
-The roadmap separates verified work from planned milestones. The new Stage 6 moves the previous Stages 6–14 to 7–15. Earlier week estimates are historical. H3 moves into Stage 6 and assigned cancellation stays after the first checkpoint. Show this breakdown at stage transitions and guide one part at a time.
+Follow the [decision register](Fleet_Product_Requirements.md) and [numbered implementation parts](Fleet_Implementation_Guide.md#approved-implementation-plan). This sequence replaces the earlier Redis-first plan. Review one part at a time.
 
 | Stage | Approximate timing | Parts, in order | Evidence before calling complete |
 | --- | --- | --- | --- |
@@ -167,15 +172,37 @@ The roadmap separates verified work from planned milestones. The new Stage 6 mov
 | **5. Tracking, Simulation, Notifications** | Week 7 target, revisit for expanded scope | Set up OSRM and road-snapped starts, simulate both legs, process location reports and milestones, collect labelled trip data, show a basic React map, and handle alerts and notifications. | Demonstrate a road-following trip on the map and inspect its completed synthetic record for ML. |
 | **6. Realistic fleet simulation and live driver discovery** | After Stage 5 | See the ten parts below. | Moving drivers, GPS outages, H3 parity, concurrent discovery and restart recovery demonstrated. |
 | **6A. Admin-only fleet map** | Immediately after Stage 6 | Show the entire fleet to logged-in admins. Get frontend approval before edits. | ADMIN access succeeds. Anonymous and all other roles are denied. |
-| **7. Redis and resilience** | After admin map | Cache only justified reads; timeouts; safe retry/circuit breaker behavior; failure/recovery exercises; initial worker scaling measurements. | Defined recovery behavior demonstrated without lost or duplicate business effects. |
-| **8. First backend checkpoint** | After Stage 7 | README, architecture diagram, demonstration, measured benchmark. | A working backend slice with simple distance ranking and PENDING-only cancellation is demonstrable; implemented and simulated pieces are accurately labelled. This is not final project completion. |
-| **9. Dispatch enhancements** | After checkpoint | Add CANCELLATION_PENDING with Flyway and implement assigned-order cancellation and release events. Reuse the cancellation marker and Stage 6 candidate lookup. | Cancellation releases exactly one driver and tolerates duplicate and reordered events. |
-| **10. ML ETA/delay service** | After usable trip data; may overlap Stage 9 | Dataset provenance and preparation; baseline/model training; evaluation; FastAPI prediction endpoint; Tracking integration. | Measured duration/delay metrics; train/test separation and data limitations documented. |
-| **11. AI operations assistant** | After protected operational read APIs; may overlap Stage 10 | Ollama integration; authorized service/API retrieval; grounded answers and failure behavior. | Answers cite retrieved Fleet data internally and do not invent operational facts. |
-| **12. Kubernetes and scaling** | After containerized backend; may overlap Stages 10–11 | Container polish; local kind/minikube deployment; HPA and worker scaling demonstration. | Local scaling evidence and limitations documented. |
-| **13. CI/CD and observability** | Expand as services mature | Expand GitHub Actions; Prometheus/Grafana metrics; OpenTelemetry/Jaeger tracing. | Pipeline and traces/metrics demonstrate actual requests and worker flows. |
-| **14. React showcase** | After stable Order/Tracking APIs | Extend the Stage 5 map with login, order management, dispatcher views, alerts, analytics, ML predictions and AI assistance. | Demonstrate an end-to-end simulated delivery using backend data. |
-| **15. Final evidence** | After feature work | Recheck all six non-negotiables; documentation, demo, metrics, honest resume claims. | Every claimed capability is implemented and supported by evidence. |
+| **7. Customer identity and navigation** | After 6A and owner approval | [9 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Existing customers can sign in and must complete missing details before booking. Other roles still work. |
+| **8. Custom locations** | After 7 | [10 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Select or shuffle stops and drag either pin. Verify both addresses and route updates. Reject out-of-area stops. |
+| **9. Delivery details and quote** | After 8 | [10 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Five road miles cost USD 15. Exclude travel to pickup. Preserve the draft if routing fails. |
+| **10. Booking and simulated payment** | After 9 | [9 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Retry after a lost response produces one order and one simulated charge. Separate bookings remain independent. |
+| **11. Cancellation and exceptions** | After 10 | [10 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Race pickup against cancellation. Verify one outcome and correct driver and refund state. Exercise timeout and GPS loss. |
+| **12. Orders and notifications** | After 11 | [9 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Verify ownership across accounts and unread counts. Repeat delivery creates a draft. |
+| **13. Admin operations and MVP** | After 12 | [10 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | From clean Compose demonstrate the customer journey and read-only admin orders and alerts. Start AI only after this passes. |
+| **14. AI infrastructure** | After 13 | [10 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Test local and free hosted paths and deny non-customer access. Check embedding compatibility before switching providers. |
+| **15. Knowledge retrieval** | After 14 | [10 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Repeat import without duplication. Replacing a policy removes obsolete text. Test keyword and semantic queries offline. |
+| **16. Ask Fleet V1** | After 15 | [10 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Block critical errors under R130. Clear chat on close and sign-out. Confirm FAQ access during provider outage. |
+| **17. Advanced retrieval** | After 16 | [10 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Compare keyword, vector, hybrid and reranked results on identical questions. Document limitations. |
+| **18. Observability and performance** | After 17 | [9 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Trace a booking across services. Record latency, errors and resource use before caching. |
+| **19. Redis and resilience** | After 18 | [8 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Repeat the baseline workload. Verify correctness when Redis is unavailable and report small or negative gains. |
+| **20. Portfolio V1** | After 19 | [9 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Demonstrate remotely without spending. If needed use a scheduled access-controlled local demo plus a recorded walkthrough. |
+
+### After Portfolio V1
+
+- Stage 21 — Read-only AI tools for the customer’s own orders
+- Stage 22 — Saved addresses and customer enhancements
+- Stage 23 — Dispatcher dashboard and manual assignment
+- Stage 24 — Business analytics and reports
+- Stage 25 — Traffic simulation and dynamic pricing
+- Stage 26 — ML for ETA and delays
+- Stage 27 — Demand forecasting and fleet optimization
+- Stage 28 — Confirmed AI booking and cancellation workflows
+- Stage 29 — Admin AI operations
+- Stage 30 — Kubernetes and horizontal scaling
+- Stage 31 — Final frontend showcase
+- Stage 32 — Final verification and evidence
+
+Detailed parts for Stages 21–32 will be planned after measuring Portfolio V1. The original week estimates above are historical.
 
 ### Stage 4 working sequence
 
@@ -355,7 +382,7 @@ AdminFleetDashboard uses useFleetSheet for touch handling and CSS Modules for la
 
 **Map requirements.** The user wants a signed-in ADMIN to see the entire fleet together on a live map, including assigned, waiting, repositioning, on-break and stale vehicles. Distinguish stale last-known points and list drivers without usable positions. Use the authenticated Gateway and backend ADMIN authorization. Never expose internal service keys to the browser. Verify anonymous access returns 401 and CUSTOMER and DISPATCHER return 403 even via direct API calls. Keep customer discovery limited to eligible nearby candidates for the customer's pending order. Request explicit frontend approval before editing the UI. Existing stage numbers stay unchanged.
 
-The learning sequence is: PostgreSQL transactions/locking, Docker/Compose, Kafka/consumer groups/outbox, resilience/idempotency, Redis, Python ML tools, then Kubernetes and observability. Teach these with project-specific examples as each stage requires them.
+Teach each stage through its Fleet use case. Follow the approved sequence in section 7.
 
 ## 8. Remaining decisions and practical limits
 
@@ -365,14 +392,22 @@ Stage 0 is complete at architecture/initial-contract level. These implementation
 - Exact Fleet/Tracking/Auth tables, foreign keys, indexes, migration SQL, and whether further order fields are required. No cross-database foreign keys.
 - Exact H3 ring/query tuning, driver-seed API shape, simulated route interpolation and reset/restart behavior, raw-ping purge job, and completed-trip summary schema/retention.
 - Exact Kafka topic partitions/retention, outbox row shape and polling period, retry counts, DLQ topic names/reprocessing, and pending-order scan interval.
-- Notification channel, ML features/model/dataset/license and evaluation, Ollama model/tools/security, later operations dashboard design, Kubernetes scaling metrics, and CI/CD deployment target.
+- In-app notifications are locked. Open choices include ML features and evaluation, local and hosted model selection, later operations dashboard design, Kubernetes scaling metrics, and CI/CD deployment target.
 - Exact ports, Docker images, local credentials/secrets handling, and Compose service/profile configuration.
 
 The initial version excludes real payment integration, a real driver mobile app, complex warehouse management, and unsupported claims of production scale.
 
+## Stage 7 Part 1 — Customer profile storage
+
+Auth owns the name in auth_db. Flyway applies V2__add_customer_full_name.sql after V1. The nullable users.full_name column stores up to 150 characters. NULL means no name supplied. The ck_users_full_name_nonblank constraint rejects empty strings and values consisting only of PostgreSQL whitespace. UserAccount.getFullName() reads the JPA mapping. No phone, completion flag, backfill, JWT or API changes.
+
+An existing customer can still sign in without a name. Registration leaves the name unset until 7.2. Existing customers will complete missing details before booking in 7.5. Admin and dispatcher onboarding stays unchanged (R24–R27, R39).
+
+**Local verification.** With Java 21, Compose PostgreSQL, local credentials and Auth keys, run `mvn -pl services/auth-service test` from the repository root. All 11 tests passed with zero failures, errors or skips. CustomerProfileTests creates a disposable schema, applies V1, inserts all three roles, upgrades to V2, compares every original field and checks that a repeat migration applies nothing. The test drops its schema afterward. Transactional cases cover NULL, a 150-character international name, 151 characters, empty strings, spaces and mixed whitespace. Existing Auth flow and admin tests passed. Local auth_db retains V2. Root verification and CI await owner confirmation.
+
 ## 9. Exact resume point
 
-**Next — confirm outstanding checks and plan Stage 7, Redis and resilience. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+**Next — await approval for Stage 7.2. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
 
 ### Stage 6 Part 10 — Burst verification
 
@@ -1099,10 +1134,10 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Stage 4 Part 1 evidence.** The user reported completing the local Kafka walkthrough. Commit `7ec87f6` adds Apache Kafka 4.1.2 in KRaft mode with a named volume and the `kafka` Compose profile. IntelliJ apps use `localhost:9092`, and Compose clients use `kafka:19092`. Backend CI run `50822227596` passed.
 
-**Stage 3 Part 7 evidence.** AssignmentConcurrencyTests passed five consecutive runs plus root clean verify (17 Fleet tests, 25 overall). With 100 concurrent Java tasks and a 10-connection pool, 100 distinct orders produced one winner and 99 empty results. All 100 retries for one order returned the same assignment. A separate transaction held the closest driver lock while another claimed the second driver. Local PostgreSQL retained the original assignment, 100 drivers, 99 available and zero test drivers. Commit `4a1a576` passed Backend CI run `50814470139`. Multi-instance testing belongs to Stage 12.
+**Stage 3 Part 7 evidence.** AssignmentConcurrencyTests passed five consecutive runs plus root clean verify (17 Fleet tests, 25 overall). With 100 concurrent Java tasks and a 10-connection pool, 100 distinct orders produced one winner and 99 empty results. All 100 retries for one order returned the same assignment. A separate transaction held the closest driver lock while another claimed the second driver. Local PostgreSQL retained the original assignment, 100 drivers, 99 available and zero test drivers. Commit `4a1a576` passed Backend CI run `50814470139`. Multi-instance testing belongs to Stage 30.
 
 **Last verified milestone:** Commit `a0b8791` added the protected local dispatcher API. All 14 Fleet tests passed. The user confirmed Postman 07 returned ASSIGNED after refreshing stale demo locations, 08 returned the same assignment ID, and root verify succeeded. Backend CI run `50149239407` passed. Commit `74e3a84` introduced atomic assignment with CI run `50140644261`.
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed Maven with CI processing. Part 5 passed local checks. Part 6 passed Maven with CI processing. Part 7 passed Maven with CI processing. Part 8 passed local checks. All eight Stage 6A parts are implemented. Stages 7–15 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed Maven with CI processing. Part 5 passed local checks. Part 6 passed Maven with CI processing. Part 7 passed Maven with CI processing. Part 8 passed local checks. All eight Stage 6A parts are implemented. Stage 7 is 1/9 implemented. Stages 8–32 are planned.

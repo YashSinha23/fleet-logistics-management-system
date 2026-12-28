@@ -2,6 +2,42 @@
 
 Ask the project owner before adding another case. Propose the symptom, the engineering lesson and the evidence first. Only record approved cases. Distinguish local tests from customer incidents.
 
+## Engineering challenges at a glance
+
+For interview practice, cover the last column and answer each question aloud. Explain what could go wrong, which rule must hold, how Fleet enforces it and how you checked it. These are revision prompts drawn from the project. The detailed cases below distinguish observed bugs from design risks.
+
+### Creating an order and assigning a driver
+
+| Engineering challenge | Recall question | What to remember |
+|---|---|---|
+| Database concurrency | What if 100 requests compete for one driver? | Test distinct orders and retries separately. In the Stage 3 contention test, 100 distinct orders produced one successful claim and 99 empty results. For 100 requests for one order, every caller got the same assignment. |
+| Transaction isolation and row locking | Two orders see the same nearest driver. Who gets them? | The candidate list reserves nobody. At claim time, lock the driver and recheck availability, active work, breaks, GPS freshness and distance. A locked nearest driver can be skipped for another eligible one. |
+| Geospatial indexing | How do we find drivers near a pickup on a cell boundary? | H3 resolution 8 narrows the search to nearby cells. Apply the exact 5 km distance rule and rank the survivors. Compare boundary results against a full scan to catch missed candidates. |
+| Transactional outbox | What if the database commits and Kafka is unavailable? | Save the pending order and its OrderCreated event in one transaction. A publisher can retry later. A retry can publish twice, which is why consumers also need deduplication. |
+| Cancellation races | What if DriverAssigned arrives after cancellation? | Fleet records cancellation to prevent a future claim. If a claim already succeeded and cancellation won in Order, release the driver and keep the order cancelled. |
+
+### Tracking a delivery across services
+
+| Engineering challenge | Recall question | What to remember |
+|---|---|---|
+| Distributed consistency | Why could a pickup notice appear while Order still says ASSIGNED? | Tracking accepts the milestone and records the notice locally. Order advances after consuming the event. Separate transactions create a brief delay between views. |
+| Idempotency | What prevents duplicate pickup or delivery notices? | Event receipts detect repeated event IDs. Unique assignment and milestone constraints guard the business action. Four replayed reports still left two milestones and two notices. |
+| Fault recovery | What happens if Tracking stops before pickup? | Kafka retains the reports. Tracking consumes the backlog on restart. Check the final order, completed assignment and released driver. Simulation restart is a separate test of trip recovery. |
+| GPS freshness and event ordering | Can a driver be delivering with stale GPS? | Yes. Activity describes work and freshness describes the last usable fix. Ignore older fixes. A fresh report resolves an open stale alert. See the Stage 6A Part 3 case below. |
+| Data lifetime and ownership | Why does the customer keep a completed route when the admin loses it? | The customer follows an order. The admin inspects a driver's current assignment. Check driver, order and assignment IDs before showing the route. See Stage 6A Part 4. |
+
+### Displaying a live fleet safely
+
+| Engineering challenge | Recall question | What to remember |
+|---|---|---|
+| Role-based access control | Can a customer call the admin API directly? | Gateway and Fleet enforce ADMIN access. Anonymous reads returned 401 and customer and dispatcher reads returned 403. Denial during polling clears the dashboard. See Stage 6A Part 8. |
+| Asynchronous request cancellation | What if Anna's trip arrives after the admin selects Ben? | Abort the previous request and check identity before rendering. In Chrome, hold Anna's response, select Ben and release it. See the Part 7 follow-up. |
+| React and Leaflet lifecycle | Why did signing out crash only at certain zoom levels? | Restoring the zoom limit during cleanup triggered a zoom after map removal. Move the change to a live map update. Reproduce at 320 px and zoom 11. See Stage 6 Part 8F. |
+| Mobile gesture handling | How can users scroll 100 drivers while keeping the map visible? | Only the handle and header resize the card. Its body scrolls independently. The touch test checks that the content moves, the header stays pinned and the card height stays fixed. |
+| Performance measurement | What does the 32 ms result establish? | Five local HTTP samples for 100 drivers had a 32 ms median and 23,280 decoded bytes each. The UI held 100 rows and 98 markers because two positions were missing. Fixed positions and blank tiles leave rendering speed and production capacity unmeasured. |
+
+For implementation details and repeatable tests, use the [implementation guide](Fleet_Implementation_Guide.md). For stage history and verification status, use the [handoff](Logistics_Fleet_Management_System_Handoff.md).
+
 ## Stage 6 Part 8F | Signing out on a narrow map crashed Leaflet
 
 **Interview question.** Tell me about a bug that was hard to reproduce on your development machine.
