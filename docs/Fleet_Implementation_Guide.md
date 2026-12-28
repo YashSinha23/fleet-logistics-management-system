@@ -661,9 +661,9 @@ The approved plan (1A–5A) keeps the existing sidebar and map layout, uses colo
 | 1 | Local admin provisioning, authentication and access checks | Maven passed (fd82d7f). GitHub CI was processing at the last update. |
 | 2 | Report waiting and repositioning activity and integrate Fleet state | Maven passed (2ab8964). CI was processing at the last update. |
 | 3 | Snapshot, statistics and GPS health | Maven passed (b05188a). CI was processing at the last update. |
-| 4 | Selected driver and active trip APIs | Locally verified. Root Maven and CI pending. |
-| 5 | Role-based navigation and dashboard layout | Requires frontend approval |
-| 6 | Vehicle movement and colours | Requires frontend approval |
+| 4 | Selected driver and active trip APIs | Maven passed (bea9ad6). CI was processing at the last update. |
+| 5 | Role-based navigation and dashboard layout | Approved and verified locally. Root Maven and CI pending. |
+| 6 | Vehicle movement and colours | Next. Requires frontend approval. |
 | 7 | Search, filters, selection, routes and follow mode | Requires frontend approval |
 | 8 | Responsive layout, failure recovery, security and performance checks | Planned |
 
@@ -816,6 +816,45 @@ $env:FLEET_E2E_KAFKA_PORT = '29093'
 ```
 
 The first command scenario checks security and idle drivers. The second uses a temporary admin in the isolated database and stops only its own Simulation process twice. Expect both to exit successfully. Logs are under target/stage6a-e2e and target/stage5-e2e respectively.
+
+#### Stage 6A Part 5 — Role-based navigation and admin layout
+
+The owner approved Part 5 only. The existing login and customer designs remain unchanged. App renders AdminFleetDashboard for ADMIN and CustomerDashboard for CUSTOMER. useAuth stores the token and screen role in memory. dashboardRole reads the JWT role solely to choose the screen. Gateway and Fleet still verify signed tokens and enforce permissions. Unsupported roles including DISPATCHER and unreadable tokens stay at sign-in with an explanation and no dashboard requests. Reloading the page requires signing in again.
+
+The admin page reuses Header, Sidebar and FleetMap in overview mode with a wider Manhattan street view and no customer delivery legend. AdminFleetDashboard.module.css styles the activity breakdown, GPS totals and scrollable driver list. Drivers without a usable position remain listed. The street map intentionally has no vehicle markers yet. Get separate approval for Part 6 movement and colours and Part 7 selection, routes, filters and follow mode.
+
+useAdminFleet requests GET /api/v1/admin/fleet immediately, then waits two seconds after each response before the next request. The sidebar displays the server snapshot time. A temporary failure retains the previous snapshot with a retry warning. A 401 or 403 clears fleet data and stops polling. Sign out aborts the current request, cancels the timer and returns to login. No driver detail or route polling starts in this part.
+
+**Local evidence.** Production build and 12 Node tests passed. Customer search and admin browser regression suites passed in Chrome at 320, 390, 768 and 1440 px. Admin checks included unsupported login, 100 rows, temporary failure, recovery to an empty fleet, session expiry, denied access and polling cleanup. Isolated run 6f28797f6c used the production UI, real Auth, Gateway, Fleet and PostgreSQL with controlled data. Signed admin login, 100 rows, 96 fresh and two stale GPS labels, a second successful snapshot request and sign-out passed. Browser tests used blank tiles. Live OSRM rendering and roaming were outside this run.
+
+**IntelliJ and browser verification**
+
+1. Open the frontend directory in IntelliJ's terminal with Node, npm and installed Chrome. Run the following commands in order. The production browser tests intercept requests with fixed data and blank tiles. They require no personal account.
+
+```powershell
+cd frontend
+npm ci
+npm test
+npm run test:search
+npm run test:admin
+```
+
+2. For a signed login test, keep the production bundle from the previous step. Return to the repository root with Docker Desktop running, current JDK 21 jars, local Auth keys and free ports 15433, 18081, 18082 and 18090. Adjust JavaExe as needed.
+
+```powershell
+cd ..
+$env:FLEET_E2E_ADMIN_UI = '1'
+try {
+    .\infra\stage4-e2e\verify.ps1 -CheckAdmin -JavaExe "$HOME/.jdks/openjdk-21.0.2/bin/java.exe"
+} finally {
+    Remove-Item Env:FLEET_E2E_ADMIN_UI -ErrorAction SilentlyContinue
+}
+```
+
+The opt-in step passes a disposable admin account through standard input to admin-live.mjs. It serves the production files inside Chrome, uses the real local Gateway for API calls and supplies blank street tiles. Without the flag -CheckAdmin keeps its backend-only behavior.
+
+3. For the normal moving fleet, run `docker compose --profile kafka --profile routing up -d` at the root. Start your existing IntelliJ Map configurations for Auth, Order, Fleet, Tracking, Simulation and Gateway. Use regular Auth if the admin already exists. Run `npm run dev` in frontend and open the Vite URL.
+4. Sign in with your existing admin account. Check activity totals, GPS totals, timestamp, driver rows and the Manhattan street map. In Network tools verify only the fleet snapshot is polled and no customer orders are requested. Pan or zoom and wait for a refresh. The map should keep its view. Sign out and verify polling stops. Sign back in as a customer and verify the original delivery dashboard.
 
 **Map requirements.** The user wants a signed-in ADMIN to see the entire fleet together on a live map, including assigned, waiting, repositioning, on-break and stale vehicles. Distinguish stale last-known points and list drivers without usable positions. Use the authenticated Gateway and backend ADMIN authorization. Never expose internal service keys to the browser. Verify anonymous access returns 401 and CUSTOMER and DISPATCHER return 403 even via direct API calls. Keep customer discovery limited to eligible nearby candidates for the customer's pending order. Request explicit frontend approval before editing the UI. Existing stage numbers stay unchanged.
 

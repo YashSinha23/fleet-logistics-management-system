@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { dashboardRole } from './dashboardRole.js'
 import { authenticate } from './authApi.js'
 
 export function useAuth() {
-  const [token, setToken] = useState(null)
+  const [session, setSession] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [signup, setSignup] = useState(false)
@@ -10,7 +11,8 @@ export function useAuth() {
   async function submit(credentials) {
     setBusy(true)
     try {
-      setToken(await authenticate(credentials, signup))
+      const token = await authenticate(credentials, signup)
+      setSession({ token, role: dashboardRole(token) })
       setSignup(false)
       setError('')
     } catch (err) {
@@ -26,8 +28,8 @@ export function useAuth() {
   }
 
   return {
-    token,
-    logout: () => setToken(null),
+    session,
+    logout: () => setSession(null),
     form: { signup, busy, error, submit, toggleSignup },
   }
 }

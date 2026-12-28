@@ -9,7 +9,7 @@ import { coords } from '../layers/markers'
 import { driverLayer } from '../layers/driverLayer'
 import styles from './FleetMap.module.css'
 
-export default function FleetMap({ order, trip, candidates }) {
+export default function FleetMap({ order, trip, candidates, overview = false }) {
   const host = useRef(),
     mapRef = useRef(),
     vehicle = useRef(),
@@ -46,6 +46,11 @@ export default function FleetMap({ order, trip, candidates }) {
   // Geometry stays fixed for this order. GPS observations update only the vehicle.
   useEffect(() => {
     const map = mapRef.current
+    if (overview) {
+      map.setMinZoom(11)
+      map.setView([40.775, -73.97], 12, { animate: false })
+      return
+    }
     // A 10 km span can exceed a narrow phone viewport at zoom 12.
     // Only change the limit on the live map, never during teardown.
     map.setMinZoom(searchId ? 11 : 12)
@@ -80,7 +85,7 @@ export default function FleetMap({ order, trip, candidates }) {
       fit.current = null
       group.remove()
     }
-  }, [order?.id, Boolean(trip), searchId])
+  }, [order?.id, Boolean(trip), searchId, overview])
 
   useEffect(() => {
     if (trip) return vehicle.current?.update(trip, order.status)
@@ -115,12 +120,12 @@ export default function FleetMap({ order, trip, candidates }) {
 
   return (
     <section className={styles.map}>
-      <div ref={host} className={styles.canvas} aria-label="Manhattan delivery route" />
-      <div className={styles.key}>
+      <div ref={host} className={styles.canvas} aria-label={overview ? 'Manhattan fleet map' : 'Manhattan delivery route'} />
+      {!overview && <div className={styles.key}>
         <span>● Driver</span>
         <span>A · Pickup</span>
         <span>B · Delivery</span>
-      </div>
+      </div>}
       {tileError && (
         <div className={styles.tileError}>Street tiles unavailable · Check local OSRM</div>
       )}

@@ -112,3 +112,9 @@ Assert-Condition ($details.driver.driverId -eq $unknown.driverId -and $details.a
 Assert-AdminResponse "$gateway$idlePath/trip" $token 204
 Write-Host 'PASS: missing drivers returned 404. Idle driver returned details and 204 for active trip.'
 Write-Host 'PASS: 100 drivers, 96 fresh, 2 stale, 2 without usable positions. Activity and GPS remain independent.'
+
+# Opt in after building the frontend. Keep generated test credentials off the command line.
+if ($env:FLEET_E2E_ADMIN_UI -eq '1') {
+    $admin | ConvertTo-Json -Compress | node (Join-Path $root 'frontend/scripts/admin-live.mjs')
+    Assert-Condition ($LASTEXITCODE -eq 0) 'Live admin UI check failed.'
+}

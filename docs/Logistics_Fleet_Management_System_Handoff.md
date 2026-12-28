@@ -226,9 +226,9 @@ The approved plan (1A–5A) keeps the existing sidebar and map layout, uses colo
 | 1 | Local admin provisioning, authentication and access checks | Maven passed (fd82d7f). GitHub CI was processing at the last update. |
 | 2 | Report waiting and repositioning activity and integrate Fleet state | Maven passed (2ab8964). CI was processing at the last update. |
 | 3 | Snapshot, statistics and GPS health | Maven passed (b05188a). CI was processing at the last update. |
-| 4 | Selected driver and active trip APIs | Locally verified. Root Maven and CI pending. |
-| 5 | Role-based navigation and dashboard layout | Requires frontend approval |
-| 6 | Vehicle movement and colours | Requires frontend approval |
+| 4 | Selected driver and active trip APIs | Maven passed (bea9ad6). CI was processing at the last update. |
+| 5 | Role-based navigation and dashboard layout | Approved and verified locally. Root Maven and CI pending. |
+| 6 | Vehicle movement and colours | Next. Requires frontend approval. |
 | 7 | Search, filters, selection, routes and follow mode | Requires frontend approval |
 | 8 | Responsive layout, failure recovery, security and performance checks | Planned |
 
@@ -299,6 +299,18 @@ AdminTripReader reads the active assignment from Fleet. Order's internal stops e
 
 See [driver and trip verification](Fleet_Implementation_Guide.md#stage-6a-part-4--selected-driver-and-active-trip) for the Postman and isolated tests.
 
+#### Stage 6A Part 5 — Role-based navigation and admin layout
+
+The owner approved Part 5 only. The existing login and customer designs remain unchanged. App renders AdminFleetDashboard for ADMIN and CustomerDashboard for CUSTOMER. useAuth stores the token and screen role in memory. dashboardRole reads the JWT role solely to choose the screen. Gateway and Fleet still verify signed tokens and enforce permissions. Unsupported roles including DISPATCHER and unreadable tokens stay at sign-in with an explanation and no dashboard requests. Reloading the page requires signing in again.
+
+The admin page reuses Header, Sidebar and FleetMap in overview mode with a wider Manhattan street view and no customer delivery legend. AdminFleetDashboard.module.css styles the activity breakdown, GPS totals and scrollable driver list. Drivers without a usable position remain listed. The street map intentionally has no vehicle markers yet. Get separate approval for Part 6 movement and colours and Part 7 selection, routes, filters and follow mode.
+
+useAdminFleet requests GET /api/v1/admin/fleet immediately, then waits two seconds after each response before the next request. The sidebar displays the server snapshot time. A temporary failure retains the previous snapshot with a retry warning. A 401 or 403 clears fleet data and stops polling. Sign out aborts the current request, cancels the timer and returns to login. No driver detail or route polling starts in this part.
+
+**Local evidence.** Production build and 12 Node tests passed. Customer search and admin browser regression suites passed in Chrome at 320, 390, 768 and 1440 px. Admin checks included unsupported login, 100 rows, temporary failure, recovery to an empty fleet, session expiry, denied access and polling cleanup. Isolated run 6f28797f6c used the production UI, real Auth, Gateway, Fleet and PostgreSQL with controlled data. Signed admin login, 100 rows, 96 fresh and two stale GPS labels, a second successful snapshot request and sign-out passed. Browser tests used blank tiles. Live OSRM rendering and roaming were outside this run.
+
+See [the Part 5 testing guide](Fleet_Implementation_Guide.md#stage-6a-part-5--role-based-navigation-and-admin-layout) for the browser and opt-in signed login tests.
+
 **Map requirements.** The user wants a signed-in ADMIN to see the entire fleet together on a live map, including assigned, waiting, repositioning, on-break and stale vehicles. Distinguish stale last-known points and list drivers without usable positions. Use the authenticated Gateway and backend ADMIN authorization. Never expose internal service keys to the browser. Verify anonymous access returns 401 and CUSTOMER and DISPATCHER return 403 even via direct API calls. Keep customer discovery limited to eligible nearby candidates for the customer's pending order. Request explicit frontend approval before editing the UI. Existing stage numbers stay unchanged.
 
 The learning sequence is: PostgreSQL transactions/locking, Docker/Compose, Kafka/consumer groups/outbox, resilience/idempotency, Redis, Python ML tools, then Kubernetes and observability. Teach these with project-specific examples as each stage requires them.
@@ -318,7 +330,7 @@ The initial version excludes real payment integration, a real driver mobile app,
 
 ## 9. Exact resume point
 
-**Next — confirm outstanding checks and plan Stage 6A Part 5, role-based navigation and the admin dashboard. Obtain explicit frontend approval before implementation. Ask before any frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+**Next — confirm outstanding checks and plan Stage 6A Part 6, moving vehicle markers and activity colours. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
 
 ### Stage 6 Part 10 — Burst verification
 
@@ -1051,4 +1063,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed local checks. Parts 5–8 and Stages 7–15 are pending.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed Maven with CI processing. Part 5 passed local checks. Parts 6–8 and Stages 7–15 are pending.

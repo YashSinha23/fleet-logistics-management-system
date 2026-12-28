@@ -2,16 +2,18 @@ import React from 'react'
 import { useAuth } from '../features/auth/useAuth'
 import Header from '../components/layout/Header/Header'
 import Login from '../pages/Login/Login'
+import AdminFleetDashboard from '../pages/AdminFleetDashboard/AdminFleetDashboard'
 import CustomerDashboard from '../pages/CustomerDashboard/CustomerDashboard'
 import styles from './App.module.css'
 
 export default function App() {
-  const { token, logout, form } = useAuth()
+  const { session, logout, form } = useAuth()
+  const Dashboard = session?.role === 'ADMIN' ? AdminFleetDashboard : CustomerDashboard
   return (
     <main>
       <Header />
       <article className={styles.content}>
-        {token ? <CustomerDashboard token={token} logout={logout} /> : <Login {...form} />}
+        {session ? <Dashboard token={session.token} logout={logout} /> : <Login {...form} />}
       </article>
     </main>
   )

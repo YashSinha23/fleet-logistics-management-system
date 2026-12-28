@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 
 // Intercept every request, including the production build, so no real orders are changed.
+const customerToken = 'test.' + Buffer.from(JSON.stringify({ role: 'CUSTOMER' })).toString('base64url') + '.signature'
 const dist = fileURLToPath(new URL('../dist', import.meta.url))
 
 function responseGate() {
@@ -61,8 +62,8 @@ try {
       if (path.startsWith('/tile/')) return route.fulfill({ body: Buffer.alloc(0) })
       if (!path.startsWith('/api/'))
         return route.fulfill({ path: dist + (path === '/' ? '/index.html' : path) })
-      if (path.endsWith('/login')) return route.fulfill({ json: { accessToken: 'test' } })
-      assert.equal(req.headers().authorization, 'Bearer test')
+      if (path.endsWith('/login')) return route.fulfill({ json: { accessToken: customerToken } })
+      assert.equal(req.headers().authorization, 'Bearer ' + customerToken)
       calls.push(path)
       if (path.endsWith('/orders')) return route.fulfill({ json: orders })
       const [, , , , id, action] = path.split('/'),
