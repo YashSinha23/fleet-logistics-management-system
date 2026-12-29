@@ -4,8 +4,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -37,23 +35,7 @@ class RoutePreviewController {
 
     @PostMapping("/api/v1/orders/locations/route-preview")
     PreviewRouter.Preview preview(@Valid @RequestBody Request request) {
-        Point pickup = request.pickup();
-        Point delivery = request.delivery();
-        pickup.validate("pickup");
-        delivery.validate("delivery");
-        if (pickup.latitude.compareTo(delivery.latitude) == 0
-                && pickup.longitude.compareTo(delivery.longitude) == 0) {
-            throw new PreviewFailure(HttpStatus.BAD_REQUEST, "IDENTICAL_STOPS", null);
-        }
-        return router.route(pickup, delivery);
-    }
-
-    @ExceptionHandler(PreviewFailure.class)
-    ProblemDetail failure(PreviewFailure error) {
-        var problem = ProblemDetail.forStatus(error.status);
-        problem.setProperty("code", error.getMessage());
-        if (error.stop != null) problem.setProperty("stop", error.stop);
-        return problem;
+        return router.route(request.pickup(), request.delivery());
     }
 
     static final class PreviewFailure extends RuntimeException {

@@ -21,7 +21,8 @@ class GatewaySecurityConfig {
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/api/v1/orders/locations/route-preview").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/orders/locations/route-preview",
+                                "/api/v1/orders/quote").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/orders/locations/autocomplete",
                                 "/api/v1/orders/locations/reverse",
                                 "/api/v1/orders/locations/shuffle").hasRole("CUSTOMER")

@@ -2,6 +2,9 @@ package com.logisticfleet.orderservice.location;
 
 import com.logisticfleet.orderservice.eta.DeliveryEta;
 import com.logisticfleet.orderservice.eta.EtaProperties;
+import com.logisticfleet.orderservice.order.BookingStop;
+import com.logisticfleet.orderservice.order.Order;
+import com.logisticfleet.orderservice.order.Recipient;
 import com.logisticfleet.orderservice.pricing.PricingProperties;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
@@ -163,6 +166,30 @@ class RoutePreviewTests {
         var etaFailure = assertThrows(RoutePreviewController.PreviewFailure.class,
                 () -> controller.preview(request).initialEta(timing));
         assertEquals("NO_ROUTE", etaFailure.getMessage());
+    }
+
+    @Test
+    void quoteUsesTheSameRouteForTimingAndPricing() throws Exception {
+        statusCode = 200;
+        body = OK;
+        String url = Boolean.getBoolean("fleet.liveOsrm") ? "http://127.0.0.1:5000"
+                : "http://127.0.0.1:" + server.getAddress().getPort();
+        var service = new QuoteService(new PreviewRouter(url, 100), rates, timing);
+        var request = tools.jackson.databind.json.JsonMapper.builder().build()
+                .readValue(REQUEST, RoutePreviewController.Request.class);
+        var quote = service.calculate("Alex Rivera", Recipient.SELF,
+                stop("Midtown", request.pickup()), stop("Empire State Building", request.delivery()));
+        assertEquals("Alex Rivera", quote.recipient().fullName());
+        assertEquals(DeliveryEta.estimate(quote.durationSeconds(), timing), quote.eta());
+        assertEquals(com.logisticfleet.orderservice.pricing.RoadCharge.calculate(quote.distanceMeters(), rates)
+                .totalCents(), quote.pricing().totalCents());
+        System.out.printf("Quote check %s %.1f m %.1f s %d cents %d-%d seconds%n", url, quote.distanceMeters(),
+                quote.durationSeconds(), quote.pricing().totalCents(), quote.eta().minimumSeconds(),
+                quote.eta().maximumSeconds());
+    }
+
+    private static BookingStop stop(String address, RoutePreviewController.Point point) {
+        return new BookingStop(new Order.Location(address, point.latitude(), point.longitude()), null, null);
     }
 
     @Test

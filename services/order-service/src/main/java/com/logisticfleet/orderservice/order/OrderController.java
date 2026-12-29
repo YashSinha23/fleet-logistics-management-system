@@ -1,5 +1,8 @@
 package com.logisticfleet.orderservice.order;
 
+import com.logisticfleet.orderservice.location.QuoteService;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -28,19 +31,41 @@ import java.util.Optional;
 @RequestMapping("/api/v1/orders")
 public class OrderController {
 
+    private final QuoteService quotes;
     private final BookingProfileCheck profiles;
     private final OrderRepository orders;
     private final OrderCreationService orderCreation;
     private final OrderCancellationService orderCancellation;
 
     public OrderController(
-            BookingProfileCheck profiles,
+            QuoteService quotes, BookingProfileCheck profiles,
             OrderRepository orders, OrderCreationService orderCreation, OrderCancellationService orderCancellation
     ) {
+        this.quotes = quotes;
         this.profiles = profiles;
         this.orders = orders;
         this.orderCreation = orderCreation;
         this.orderCancellation = orderCancellation;
+    }
+
+    private record Draft(UUID customerId, BookingStop pickup, BookingStop delivery, String senderName) {}
+
+    private Draft validateDraft(Jwt token, CreateOrderRequest request) {
+        UUID customerId = customerIdFrom(token);
+        BookingStop pickup = request.pickup().toStop();
+        BookingStop delivery = request.delivery().toStop();
+        String senderName = profiles.requireSenderName(customerId, token.getTokenValue());
+        return new Draft(customerId, pickup, delivery, senderName);
+    }
+
+    @PostMapping("/quote")
+    public ResponseEntity<QuoteService.Quote> quote(
+            @AuthenticationPrincipal Jwt token,
+            @Valid @RequestBody CreateOrderRequest request
+    ) {
+        var draft = validateDraft(token, request);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(quotes.calculate(draft.senderName(), request.recipient(), draft.pickup(), draft.delivery()));
     }
 
     @PostMapping
@@ -49,11 +74,9 @@ public class OrderController {
             @AuthenticationPrincipal Jwt token,
             @Valid @RequestBody CreateOrderRequest request
     ) {
-        UUID customerId = customerIdFrom(token);
-        BookingStop pickup = request.pickup().toStop();
-        BookingStop delivery = request.delivery().toStop();
-        String senderName = profiles.requireSenderName(customerId, token.getTokenValue());
-        Order saved = orderCreation.create(customerId, pickup, delivery, senderName, request.recipient());
+        var draft = validateDraft(token, request);
+        Order saved = orderCreation.create(draft.customerId(), draft.pickup(), draft.delivery(),
+                draft.senderName(), request.recipient());
 
         return toResponse(saved);
     }

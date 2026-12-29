@@ -42,6 +42,12 @@ class PreviewRouter {
     }
 
     Preview route(Point pickup, Point delivery) {
+        pickup.validate("pickup");
+        delivery.validate("delivery");
+        if (pickup.latitude().compareTo(delivery.latitude()) == 0
+                && pickup.longitude().compareTo(delivery.longitude()) == 0) {
+            throw new PreviewFailure(BAD_REQUEST, "IDENTICAL_STOPS", null);
+        }
         JsonNode reply;
         try {
             reply = http.get().uri("/route/v1/driving/" + pickup.osrm() + ";" + delivery.osrm()

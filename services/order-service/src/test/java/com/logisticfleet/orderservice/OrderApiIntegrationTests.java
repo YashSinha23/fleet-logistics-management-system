@@ -36,7 +36,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = {"fleet.pricing.base-fee-cents=500", "fleet.pricing.rate-cents-per-mile=200",
+        "fleet.eta.assignment-max-seconds=180", "fleet.eta.pickup-travel-min-seconds=120",
+        "fleet.eta.pickup-travel-max-seconds=360", "fleet.eta.pickup-wait-min-seconds=30",
+        "fleet.eta.pickup-wait-max-seconds=90", "fleet.eta.pickup-delay-max-seconds=60",
+        "fleet.eta.delivery-delay-max-seconds=90"})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Transactional
@@ -377,6 +381,115 @@ class OrderApiIntegrationTests {
                 assertEquals(body.get(key).get("longitude").doubleValue(), eventStop.get("longitude").doubleValue());
             }
         }
+    }
+
+    private static final String QUOTE = "/api/v1/orders/quote";
+    private static final String DRAFT = """
+            {"pickup":{"address":" Midtown ","latitude":40.758,"longitude":-73.98,"unit":" 4B "},
+             "delivery":{"address":"Chelsea","latitude":40.7484,"longitude":-73.9857,"instructions":" Ring once "},
+             "recipient":{"type":"OTHER","fullName":" Sam Lee "},
+             "senderFullName":"Fake","distanceMeters":1,"pricing":{"totalCents":1},"eta":{"minimumSeconds":1}}
+            """;
+
+    private void quoteProfile(UUID owner, boolean complete) {
+        profile = auth.createContext("/api/v1/auth/me", exchange -> {
+            try (exchange) {
+                respond(exchange, """
+                        {"id":"%s","profileComplete":%s,"fullName":"Alex Rivera"}
+                        """.formatted(owner, complete));
+            }
+        });
+    }
+
+    private org.springframework.test.web.servlet.ResultActions quote(String bearer, String body) throws Exception {
+        return mvc.perform(post(QUOTE).header(HttpHeaders.AUTHORIZATION, bearer)
+                .contentType("application/json").content(body));
+    }
+
+    @Test
+    void quoteRequiresCustomerAndCompletedProfile() throws Exception {
+        mvc.perform(post(QUOTE)).andExpect(status().isUnauthorized());
+        for (String role : java.util.List.of("ADMIN", "DISPATCHER", "TRACKING_SERVICE")) {
+            when(jwtDecoder.decode(role)).thenReturn(Jwt.withTokenValue(role).header("alg", "RS256")
+                    .subject(UUID.randomUUID().toString()).claim("role", role).build());
+            quote("Bearer " + role, DRAFT).andExpect(status().isForbidden());
+        }
+        UUID owner = UUID.randomUUID();
+        quoteProfile(owner, false);
+        quote(customerAuth("incomplete", owner), DRAFT).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROFILE_INCOMPLETE"));
+    }
+
+    @Test
+    void customerCanReviewBothRecipientChoicesWithoutBookingOrTrustingClientTotals() throws Exception {
+        UUID owner = UUID.randomUUID();
+        String bearer = customerAuth("quote", owner);
+        quoteProfile(owner, true);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        routing = auth.createContext("/route/v1/driving/", exchange -> {
+            try (exchange) {
+                calls.incrementAndGet();
+                respond(exchange, """
+                        {"code":"Ok","waypoints":[{"distance":8,"location":[-73.98,40.758]},
+                        {"distance":30,"location":[-73.9857,40.7484]}],
+                        "routes":[{"distance":1467.9,"duration":183.7,"geometry":{"type":"LineString",
+                        "coordinates":[[-73.98,40.758],[-73.982,40.751],[-73.9857,40.7484]]}}]}
+                        """);
+            }
+        });
+        quote(bearer, DRAFT).andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.senderFullName").value("Alex Rivera"))
+                .andExpect(jsonPath("$.recipient.fullName").value("Sam Lee"))
+                .andExpect(jsonPath("$.pickup.unit").value("4B"))
+                .andExpect(jsonPath("$.delivery.instructions").value("Ring once"))
+                .andExpect(jsonPath("$.distanceMeters").value(1467.9))
+                .andExpect(jsonPath("$.durationSeconds").value(183.7))
+                .andExpect(jsonPath("$.pricing.currency").value("USD"))
+                .andExpect(jsonPath("$.pricing.baseFeeCents").value(500))
+                .andExpect(jsonPath("$.pricing.rateCentsPerMile").value(200))
+                .andExpect(jsonPath("$.pricing.distanceFeeCents").value(182))
+                .andExpect(jsonPath("$.pricing.totalCents").value(682))
+                .andExpect(jsonPath("$.eta.minimumSeconds").value(334))
+                .andExpect(jsonPath("$.eta.maximumSeconds").value(964));
+        assertEquals(1, calls.get());
+        var self = json.readTree(DRAFT).deepCopy();
+        ((tools.jackson.databind.node.ObjectNode) self).remove("recipient");
+        quote(bearer, self.toString()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipient.type").value("SELF"))
+                .andExpect(jsonPath("$.recipient.fullName").value("Alex Rivera"));
+        assertEquals(2, calls.get());
+        assertEquals(0L, jdbc.sql("SELECT count(*) FROM orders WHERE customer_id = ?")
+                .param(owner).query(Long.class).single());
+    }
+
+    @Test
+    void invalidQuoteNeverFallsBackToACharge() throws Exception {
+        UUID owner = UUID.randomUUID();
+        String bearer = customerAuth("bad-quote", owner);
+        quoteProfile(owner, true);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        routing = auth.createContext("/route/v1/driving/", exchange -> {
+            try (exchange) {
+                if (calls.incrementAndGet() == 1) respond(exchange, "{\"code\":\"NoRoute\"}");
+                else exchange.sendResponseHeaders(503, -1);
+            }
+        });
+        quote(bearer, DRAFT.replace(" Sam Lee ", " ")).andExpect(status().isBadRequest());
+        quote(bearer, DRAFT.replace(" 4B ", "x".repeat(101))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_STOP_DETAILS"));
+        quote(bearer, DRAFT.replace("40.7484", "40.758").replace("-73.9857", "-73.98"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("IDENTICAL_STOPS"));
+        quote(bearer, DRAFT.replace("40.7484", "0")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.stop").value("delivery"));
+        assertEquals(0, calls.get());
+        quote(bearer, DRAFT).andExpect(status().is(422)).andExpect(jsonPath("$.code").value("NO_ROUTE"))
+                .andExpect(jsonPath("$.pricing").doesNotExist());
+        quote(bearer, DRAFT).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("ROUTING_UNAVAILABLE"));
+        assertEquals(0L, jdbc.sql("SELECT count(*) FROM orders WHERE customer_id = ?")
+                .param(owner).query(Long.class).single());
     }
 
     private static void respond(com.sun.net.httpserver.HttpExchange exchange, String response) throws IOException {
