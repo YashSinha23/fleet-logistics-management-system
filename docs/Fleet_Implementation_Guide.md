@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 7.8. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 7.9. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1058,11 +1058,26 @@ An incomplete customer can still browse orders. Account offers Add your full nam
 
 **Evidence.** Owner confirmed root clean verify passed through 7.7A, committed and pushed 2c2a114. CI was processing. For 7.8, npm test passed 19/19. npm run test:profile built the app and ran Chrome fixtures at 320, 390 and 1280 pixels, including failed save recovery, dismissal, stale 409, draft retention, unchanged and blank inputs, initials, explicit booking and mobile navigation clearance. Routing, signup, search, delivery-sheet, admin and selection scripts passed. Vite still reports the ignored React Router use-client directive.
 
-A separate 390px Chrome run used Vite preview with temporary Gateway, Auth and Order instances and disposable PostgreSQL schemas. A legacy customer logged in, completed a missing name, edited it, booked once and signed out. SQL confirmed the edited name, one order and one outbox row. Map tiles were stubbed and publishing disabled. Driver assignment and live tracking were outside that run. Temporary processes and schemas were cleaned up. No physical device test. Root verification and CI for 7.8 await the owner.
+A separate 390px Chrome run used Vite preview with temporary Gateway, Auth and Order instances and disposable PostgreSQL schemas. A legacy customer logged in, completed a missing name, edited it, booked once and signed out. SQL confirmed the edited name, one order and one outbox row. Map tiles were stubbed and publishing disabled. Driver assignment and live tracking were outside that run. Temporary processes and schemas were cleaned up. No physical device test. Owner confirmed root Maven verification and green CI for 7.8 (9ae93b0).
+
+## Stage 7 Part 9 — Frontend CI and responsive authentication
+
+Frontend CI runs independently of Backend CI on pushes to main, pull requests and manual dispatch. The Ubuntu job uses Node 24, the frontend lockfile and installed Chrome. It builds once and stops at the first failing suite. No application code changed.
+
+From frontend with Node 24 and Chrome installed, leave FLEET_TEST_EMAIL and FLEET_TEST_PASSWORD unset for fixtures. Run each command in order. No IntelliJ services or database are needed.
+
+    npm ci --no-audit --no-fund
+    npm test
+    npm run build
+    npm run test:browser
+
+Clean Windows runs on Node 24 and 25 passed 19 unit tests, the build and all seven Chrome suites covering signup and login, routing, profiles, search, delivery sheet, admin and driver selection. The existing React Router directive warning remains. Authentication checks at 320, 390, 750, 751 and 1280px include layout, overflow, validation, sign-out, rejected credentials and successful retry. The map sits above the form through 750px and beside it from 751px. These checks use simulated API responses and browser viewports. No physical device test.
+
+Workflow YAML parsed locally. Owner to run root Maven clean verify and confirm both workflows on the pushed commit. Hosted Ubuntu execution remains pending.
 
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 7.8 including Account and profile completion. Some historical verification results remain outstanding. Wait for approval before 7.9. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 7.9 including frontend CI and responsive authentication tests. Some historical verification results remain outstanding. Wait for approval before 8.1. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 
@@ -1082,7 +1097,7 @@ Each numbered list gives the parts of that stage in order. For example, the thir
 6. Protected routing and Home redirect (implemented and locally tested)
 7. Desktop header and mobile bottom bar, including 7.7A mobile delivery sheets (implemented and locally tested)
 8. Account page and profile completion (implemented and locally tested)
-9. Frontend CI and responsive authentication tests
+9. Frontend CI and responsive authentication tests (locally tested, hosted run pending)
 
 ### Stage 8 — Custom locations
 

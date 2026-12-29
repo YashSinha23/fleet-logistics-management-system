@@ -2,9 +2,9 @@
 
 **Roadmap approved 2026-12-28**
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 7.8 including Account and profile completion. Some historical verification results remain outstanding. Wait for approval before 7.9. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 7.9 including frontend CI and responsive authentication tests. Some historical verification results remain outstanding. Wait for approval before 8.1. Ask before editing frontend files.
 
-**Counting progress.** 63 numbered parts implemented through 7.8, including the 7.7A refinement. The remaining 59 MVP parts, 40 AI parts and 26 Portfolio V1 parts bring the total to 188 through Stage 20. Counts describe scope, not test sign-off or estimated effort.
+**Counting progress.** 64 numbered parts implemented through 7.9, including the 7.7A refinement. The remaining 58 MVP parts, 40 AI parts and 26 Portfolio V1 parts bring the total to 188 through Stage 20. Counts describe scope, not test sign-off or estimated effort.
 
 **Status:** Stage 5 Part 8 passed locally. Its root Maven and CI confirmation is unrecorded. The user confirmed Stage 6 Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. The user confirmed Part 7 Maven passed (5e9d962) with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
@@ -507,11 +507,26 @@ An incomplete customer can still browse orders. Account offers Add your full nam
 
 **Evidence.** Owner confirmed root clean verify passed through 7.7A, committed and pushed 2c2a114. CI was processing. For 7.8, npm test passed 19/19. npm run test:profile built the app and ran Chrome fixtures at 320, 390 and 1280 pixels, including failed save recovery, dismissal, stale 409, draft retention, unchanged and blank inputs, initials, explicit booking and mobile navigation clearance. Routing, signup, search, delivery-sheet, admin and selection scripts passed. Vite still reports the ignored React Router use-client directive.
 
-A separate 390px Chrome run used Vite preview with temporary Gateway, Auth and Order instances and disposable PostgreSQL schemas. A legacy customer logged in, completed a missing name, edited it, booked once and signed out. SQL confirmed the edited name, one order and one outbox row. Map tiles were stubbed and publishing disabled. Driver assignment and live tracking were outside that run. Temporary processes and schemas were cleaned up. No physical device test. Root verification and CI for 7.8 await the owner.
+A separate 390px Chrome run used Vite preview with temporary Gateway, Auth and Order instances and disposable PostgreSQL schemas. A legacy customer logged in, completed a missing name, edited it, booked once and signed out. SQL confirmed the edited name, one order and one outbox row. Map tiles were stubbed and publishing disabled. Driver assignment and live tracking were outside that run. Temporary processes and schemas were cleaned up. No physical device test. Owner confirmed root Maven verification and green CI for 7.8 (9ae93b0).
+
+## Stage 7 Part 9 — Frontend CI and responsive authentication
+
+Frontend CI runs independently of Backend CI on pushes to main, pull requests and manual dispatch. The Ubuntu job uses Node 24, the frontend lockfile and installed Chrome. It builds once and stops at the first failing suite. No application code changed.
+
+From frontend with Node 24 and Chrome installed, leave FLEET_TEST_EMAIL and FLEET_TEST_PASSWORD unset for fixtures. Run each command in order. No IntelliJ services or database are needed.
+
+    npm ci --no-audit --no-fund
+    npm test
+    npm run build
+    npm run test:browser
+
+Clean Windows runs on Node 24 and 25 passed 19 unit tests, the build and all seven Chrome suites covering signup and login, routing, profiles, search, delivery sheet, admin and driver selection. The existing React Router directive warning remains. Authentication checks at 320, 390, 750, 751 and 1280px include layout, overflow, validation, sign-out, rejected credentials and successful retry. The map sits above the form through 750px and beside it from 751px. These checks use simulated API responses and browser viewports. No physical device test.
+
+Workflow YAML parsed locally. Owner to run root Maven clean verify and confirm both workflows on the pushed commit. Hosted Ubuntu execution remains pending.
 
 ## 9. Exact resume point
 
-**Next — await approval for 7.9, frontend CI and responsive authentication tests. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+**Next — await approval for 8.1, Geoapify backend configuration for custom locations. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
 
 ### Stage 6 Part 10 — Burst verification
 
@@ -1244,4 +1259,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed Maven with CI processing. Part 5 passed local checks. Part 6 passed Maven with CI processing. Part 7 passed Maven with CI processing. Part 8 passed local checks. All eight Stage 6A parts are implemented. Stage 7 is 8/9 implemented. Stages 8–32 are planned.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed Maven with CI processing. Part 5 passed local checks. Part 6 passed Maven with CI processing. Part 7 passed Maven with CI processing. Part 8 passed local checks. All eight Stage 6A parts are implemented. Stage 7 is 9/9 implemented with owner verification pending for 7.9. Stages 8–32 are planned.
