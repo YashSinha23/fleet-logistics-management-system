@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 8.5. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 8.6. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1138,13 +1138,30 @@ Data source is the [NYC DOHMH public address data on NYC Open Data](https://data
 
     mvn -pl services/order-service,services/api-gateway -am test
 
-Java 21 offline checks passed all 60 Order Service, 10 Gateway and 5 event-contract tests with zero skipped. Checks include endpoint authorization, response structure, no Geoapify interaction, coordinate uniqueness, coverage and distance rules. Owner handles root clean verify and hosted CI for 8.5.
+Java 21 offline checks passed all 60 Order Service, 10 Gateway and 5 event-contract tests with zero skipped. Checks include endpoint authorization, response structure, no Geoapify interaction, coordinate uniqueness, coverage and distance rules. Owner confirmed root clean verify passed and pushed fb00ce8. Both CI workflows were processing at last report.
 
 Manual verification with Auth and normal infrastructure running requires restarting Map - Order and Gateway. Sign in as in 8.2 and send repeated GET requests to http://localhost:8090/api/v1/orders/locations/shuffle with a customer Bearer token. Expect 200 with distinct stops and no new order. Omit the token for 401 or use an admin token for 403. No Geoapify key or running OSRM instance is needed for Shuffle itself.
 
+## Stage 8 Part 6 — OSRM route preview API
+
+POST /api/v1/orders/locations/route-preview requires CUSTOMER at the gateway and Order Service. Request a fresh preview when either stop changes in the future booking UI. The endpoint only reads coordinates. It creates no order or outbox event, reserves no driver and starts no simulation. It returns distanceMeters, durationSeconds and GeoJSON geometry (LineString in longitude, latitude order). The estimate covers driving from pickup to delivery only, excluding driver approach, waiting and live traffic.
+
+Use Auth, restarted Map - Order and Gateway with the local OSRM graph running. After customer login as in 8.2, send a Bearer-authenticated JSON POST through http://localhost:8090 to the path above. Example body
+
+    {"pickup":{"latitude":40.758,"longitude":-73.98},"delivery":{"latitude":40.7484,"longitude":-73.9857}}
+
+Expect 200 and positive metrics. Reverse the stops to check a fresh directional route. Try identical stops for 400 IDENTICAL_STOPS or delivery (40.7447, -73.9485) for 400 OUTSIDE_MANHATTAN with stop delivery. Missing or over-precision coordinates return 400. Omit authentication for 401 or use an admin for 403. A road snap outside Manhattan or over the configured limit returns 422 UNREACHABLE_STOP. No route, no segment or coincident snapped locations return 422 NO_ROUTE. Malformed or unavailable OSRM replies return 503 ROUTING_UNAVAILABLE.
+
+Order Service uses OSRM_BASE_URL (default http://127.0.0.1:5000) and OSRM_MAX_SNAP_METERS (default 100), with 2 s connection and 5 s read timeouts. The local client requests full driving geometry and validates both road endpoints and metrics. Only stops are constrained to Manhattan. The driving path can cross the borough boundary.
+
+    mvn -pl services/order-service,services/api-gateway -am test
+    mvn -pl services/order-service,services/api-gateway -am test "-Dfleet.liveOsrm=true"
+
+Java 21 offline verification passed 68 Order Service, 11 Gateway and 5 event-contract tests with zero skipped. The default suite uses a loopback OSRM fixture. The opt-in live controller and router check returned 1,467.9 m, 183.7 s and 56 points for the sample using the local graph. Root clean verify and GitHub CI for 8.6 remain with the owner.
+
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 8.5 including local Shuffle. Some historical verification results remain outstanding. Wait for approval before 8.6. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 8.6 including OSRM route preview. Some historical verification results remain outstanding. Discuss the Book Delivery design before 8.7. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 

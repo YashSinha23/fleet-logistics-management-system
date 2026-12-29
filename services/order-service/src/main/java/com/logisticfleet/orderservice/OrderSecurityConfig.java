@@ -22,6 +22,7 @@ class OrderSecurityConfig {
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/orders/locations/route-preview").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/orders/locations/autocomplete",
                                 "/api/v1/orders/locations/reverse",
                                 "/api/v1/orders/locations/shuffle").hasRole("CUSTOMER")
