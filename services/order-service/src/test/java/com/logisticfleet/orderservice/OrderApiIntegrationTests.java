@@ -314,6 +314,71 @@ class OrderApiIntegrationTests {
         }
     }
 
+    @Test
+    void stopDetailsStayWithTheirOwnStopAndOutOfResponsesAndEvents() throws Exception {
+        UUID owner = UUID.randomUUID();
+        String bearer = customerAuth("stop-details", owner);
+        profile = auth.createContext("/api/v1/auth/me", exchange -> {
+            try (exchange) {
+                respond(exchange, """
+                        {"id":"%s","profileComplete":true,"fullName":"Alex Rivera"}
+                        """.formatted(owner));
+            }
+        });
+        var body = json.createObjectNode();
+        var pickup = body.putObject("pickup").put("address", "Midtown")
+                .put("latitude", 40.753).put("longitude", -73.984);
+        var delivery = body.putObject("delivery").put("address", "Chelsea")
+                .put("latitude", 40.745).put("longitude", -73.995);
+        String url = "/api/v1/orders";
+        for (var stop : java.util.List.of(pickup, delivery)) {
+            for (String field : java.util.List.of("unit", "instructions")) {
+                for (String invalid : java.util.List.of("x".repeat(field.equals("unit") ? 101 : 501),
+                        "invalid" + (char) 0 + "text")) {
+                    stop.put(field, invalid);
+                    mvc.perform(post(url).header(HttpHeaders.AUTHORIZATION, bearer)
+                                    .contentType("application/json").content(body.toString()))
+                            .andExpect(status().isBadRequest())
+                            .andExpect(jsonPath("$.code").value("INVALID_STOP_DETAILS"));
+                    stop.remove(field);
+                }
+            }
+        }
+        mvc.perform(get(url).header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+
+        pickup.put("unit", "  Apt 4B ").put("instructions", "  Ring once\nWait here  ");
+        delivery.put("unit", " Floor 12 ").put("instructions", " Use side door ");
+        for (boolean all : new boolean[]{true, false}) {
+            if (!all) {
+                pickup.put("unit", "  ").put("instructions", "x".repeat(500));
+                delivery.put("unit", "y".repeat(100)).putNull("instructions");
+            }
+            var result = mvc.perform(post(url).header(HttpHeaders.AUTHORIZATION, bearer)
+                            .contentType("application/json").content(body.toString()))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.pickup.unit").doesNotExist())
+                    .andExpect(jsonPath("$.delivery.instructions").doesNotExist())
+                    .andReturn().getResponse().getContentAsString();
+            UUID id = UUID.fromString(json.readTree(result).get("id").asString());
+            var row = jdbc.sql("""
+                    SELECT pickup_unit, delivery_unit, pickup_instructions, delivery_instructions,
+                           payload::text AS event
+                    FROM order_delivery_details JOIN order_outbox USING (order_id) WHERE order_id = ?
+                    """).param(id).query().singleRow();
+            assertEquals(all ? "Apt 4B" : null, row.get("pickup_unit"));
+            assertEquals(all ? "Floor 12" : "y".repeat(100), row.get("delivery_unit"));
+            assertEquals(all ? "Ring once\nWait here" : "x".repeat(500), row.get("pickup_instructions"));
+            assertEquals(all ? "Use side door" : null, row.get("delivery_instructions"));
+            for (String key : java.util.List.of("pickup", "delivery")) {
+                var eventStop = json.readTree(row.get("event").toString()).get(key);
+                assertEquals(2, eventStop.size());
+                assertEquals(body.get(key).get("latitude").doubleValue(), eventStop.get("latitude").doubleValue());
+                assertEquals(body.get(key).get("longitude").doubleValue(), eventStop.get("longitude").doubleValue());
+            }
+        }
+    }
+
     private static void respond(com.sun.net.httpserver.HttpExchange exchange, String response) throws IOException {
         byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json");

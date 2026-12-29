@@ -24,10 +24,12 @@ public record CreateOrderRequest(
             @NotNull @DecimalMin("-90") @DecimalMax("90")
             @Digits(integer = 3, fraction = 6) BigDecimal latitude,
             @NotNull @DecimalMin("-180") @DecimalMax("180")
-            @Digits(integer = 3, fraction = 6) BigDecimal longitude
+            @Digits(integer = 3, fraction = 6) BigDecimal longitude,
+            String unit,
+            String instructions
     ) {
-        Order.Location toLocation() {
-            return new Order.Location(address.strip(), latitude, longitude);
+        BookingStop toStop() {
+            return new BookingStop(new Order.Location(address.strip(), latitude, longitude), unit, instructions);
         }
     }
 }

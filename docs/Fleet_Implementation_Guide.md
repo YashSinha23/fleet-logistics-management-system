@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 9.2. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 9.3. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1286,9 +1286,36 @@ Verification
 
 4. Confirm the profile name, OTHER and Sam Lee. Omit recipient or send SELF to verify SELF and a null recipient name. Try OTHER without a name and SELF with a name. Both should return 400 without creating an order. The existing UI continues to book for SELF until the recipient selector is added.
 
+### Stage 9 Part 3 — Unit and instructions (R32, R33)
+
+The owner reported root Maven passed for 9.2 (91e9057), with CI processing. Part 3 uses the V6 columns in Order Service. No frontend, database migration or event contract change.
+
+POST /api/v1/orders accepts optional unit and instructions independently inside pickup and delivery. The example uses the existing SELF default. The recipient options from Part 2 still apply.
+
+    {
+      "pickup": {"address":"Midtown","latitude":40.753,"longitude":-73.984,
+                 "unit":"Apt 4B","instructions":"Ring once"},
+      "delivery": {"address":"Chelsea","latitude":40.745,"longitude":-73.995,
+                   "unit":"Floor 12","instructions":"Use side door"}
+    }
+
+Implementation defaults after trimming are 100 Unicode code points for a single-line unit and 500 for instructions. Instructions allow line breaks and tabs. Other embedded ISO control characters and excessive lengths return 400 INVALID_STOP_DETAILS. Missing, null and blank values persist as SQL NULL. These limits are API defaults, not additional locked product requirements.
+
+BookingStop keeps private details separate from the public address and coordinates. The existing order transaction saves all four values with the sender and recipient. Order responses and OrderCreated events exclude these details.
+
+Verification
+
+1. With local PostgreSQL running, use the targeted Maven command in Part 1. All 30 tests passed locally with an Auth HTTP fixture, including 20 schema, six API integration, three transaction and one repository test. Root verification and GitHub CI remain with the owner.
+2. For optional live testing restart Map - Order after rebuilding. With Gateway and Auth running, send the example using a completed customer profile and bearer token. A successful 201 creates a real local order. Verify the returned ID in order_db.
+
+       SELECT pickup_unit, pickup_instructions, delivery_unit, delivery_instructions
+       FROM order_delivery_details WHERE order_id = '<order UUID>';
+
+3. Expect Apt 4B, Ring once, Floor 12 and Use side door respectively. Try blank or omitted fields for NULL. Try 101 unit characters or 501 instruction characters at either stop for 400 without an order. Confirm the existing frontend can still submit addresses alone.
+
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 9.2 including sender and recipient handling. Some historical verification results remain outstanding. Await approval for 9.3. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 9.3 including optional units and instructions. Some historical verification results remain outstanding. Await approval for 9.4. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 

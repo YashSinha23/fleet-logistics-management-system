@@ -2,6 +2,7 @@ package com.logisticfleet.orderservice;
 
 import com.logisticfleet.events.FleetEvents;
 import com.logisticfleet.orderservice.events.OrderOutboxRepository;
+import com.logisticfleet.orderservice.order.BookingStop;
 import com.logisticfleet.orderservice.order.Order;
 import com.logisticfleet.orderservice.order.OrderCancellationService;
 import com.logisticfleet.orderservice.order.OrderCreationService;
@@ -33,10 +34,10 @@ import static org.mockito.Mockito.verify;
 @ActiveProfiles("test")
 class OrderCreationServiceTests {
 
-    private static final Order.Location PICKUP = new Order.Location(
-            "Test pickup", new BigDecimal("40.752700"), new BigDecimal("-73.984200"));
-    private static final Order.Location DELIVERY = new Order.Location(
-            "Test delivery", new BigDecimal("40.748400"), new BigDecimal("-73.985700"));
+    private static final BookingStop PICKUP = new BookingStop(new Order.Location(
+            "Test pickup", new BigDecimal("40.752700"), new BigDecimal("-73.984200")), "4B", "Ask at reception");
+    private static final BookingStop DELIVERY = new BookingStop(new Order.Location(
+            "Test delivery", new BigDecimal("40.748400"), new BigDecimal("-73.985700")), null, null);
 
     private final UUID customerId = UUID.randomUUID();
 

@@ -50,12 +50,20 @@ public class OrderController {
             @Valid @RequestBody CreateOrderRequest request
     ) {
         UUID customerId = customerIdFrom(token);
+        BookingStop pickup = request.pickup().toStop();
+        BookingStop delivery = request.delivery().toStop();
         String senderName = profiles.requireSenderName(customerId, token.getTokenValue());
-        Order saved = orderCreation.create(
-                customerId, request.pickup().toLocation(), request.delivery().toLocation(),
-                senderName, request.recipient());
+        Order saved = orderCreation.create(customerId, pickup, delivery, senderName, request.recipient());
 
         return toResponse(saved);
+    }
+
+    @ExceptionHandler(BookingStop.InvalidDetails.class)
+    ProblemDetail invalidDetails() {
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+                "Use a single-line unit of up to 100 characters and instructions of up to 500 characters.");
+        problem.setProperty("code", "INVALID_STOP_DETAILS");
+        return problem;
     }
 
     @ExceptionHandler(OrderCreationService.OutsideManhattan.class)

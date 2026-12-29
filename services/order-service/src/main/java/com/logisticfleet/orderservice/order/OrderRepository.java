@@ -35,16 +35,23 @@ public class OrderRepository {
         this.jdbc = jdbc;
     }
 
-    void saveDeliveryDetails(UUID orderId, String senderName, Recipient recipient) {
+    void saveDeliveryDetails(UUID orderId, String senderName, Recipient recipient,
+                             BookingStop pickup, BookingStop delivery) {
         jdbc.sql("""
                 INSERT INTO order_delivery_details
-                    (order_id, sender_full_name, recipient_type, recipient_full_name)
-                VALUES (:id, :sender, :type, :recipient)
+                    (order_id, sender_full_name, recipient_type, recipient_full_name,
+                     pickup_unit, delivery_unit, pickup_instructions, delivery_instructions)
+                VALUES (:id, :sender, :type, :recipient,
+                        :pickupUnit, :deliveryUnit, :pickupInstructions, :deliveryInstructions)
                 """)
                 .param("id", orderId)
                 .param("sender", senderName)
                 .param("type", recipient.type())
                 .param("recipient", recipient.fullName(), Types.VARCHAR)
+                .param("pickupUnit", pickup.unit(), Types.VARCHAR)
+                .param("deliveryUnit", delivery.unit(), Types.VARCHAR)
+                .param("pickupInstructions", pickup.instructions(), Types.VARCHAR)
+                .param("deliveryInstructions", delivery.instructions(), Types.VARCHAR)
                 .update();
     }
 
