@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 8.1. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 8.2. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1088,11 +1088,23 @@ Run from the repository root with Java 21 and the existing test database for the
     mvn -pl services/order-service -am test -Dtest=GeoapifyClientTest -Dsurefire.failIfNoSpecifiedTests=false
     mvn -pl services/order-service -am test
 
-Local offline Maven run with the key unset passed all 31 Order Service and 5 event-contract tests. The 14 Geoapify cases used a loopback server for request encoding, missing credentials, invalid timeouts, delayed or empty responses, redirect refusal, rejected keys, quota and provider failures. No live provider calls. Root clean verify and hosted workflows for 8.1 remain with the owner.
+Local offline Maven run with the key unset passed all 31 Order Service and 5 event-contract tests. The 14 Geoapify cases used a loopback server for request encoding, missing credentials, invalid timeouts, delayed or empty responses, redirect refusal, rejected keys, quota and provider failures. No live provider calls. Owner confirmed root clean verify passed and pushed 40bcf27. Frontend and Backend CI were processing at last report.
+
+## Stage 8 Part 2 — Customer address autocomplete
+
+GET /api/v1/orders/locations/autocomplete?text=350%20Fifth uses the existing orders route. Both Gateway and Order Service require CUSTOMER. The same lookup supports either stop. A successful response is an ordered JSON array of up to five unique suggestions with address, latitude and longitude. No matches returns []. Search creates no orders. The [Geoapify autocomplete](https://apidocs.geoapify.com/docs/geocoding/address-autocomplete/) rectangle narrows results around Manhattan but can include adjacent boroughs. Exact validation follows in 8.3.
+
+Send 3–150 trimmed characters without embedded controls. Missing or invalid text returns 400, missing authentication 401 and other roles 403. Local throttling returns 429. Missing credentials, upstream quota or transport failures and malformed response envelopes return 503. Incomplete individual rows are skipped. Leave at least 350 ms between searches for one customer. The client UI should debounce typing and ignore stale results in 8.7. The process allows three attempts per rolling second and 2,000 per rolling 24 hours across customers. These in-memory counts reset on restart and do not cover other instances or other uses of the key. Check the free project quota before live tests.
+
+For a live check create a free project at [MyProjects](https://myprojects.geoapify.com/), copy its API key privately and add GEOAPIFY_API_KEY to the existing Map - Order environment variables in IntelliJ. Preserve other settings. Restart Map - Order and ApiGatewayApplication with AuthServiceApplication and normal local infrastructure running. Do not run a second Order instance. In Postman POST http://localhost:8090/api/v1/auth/login with customer email and password in a JSON body. Use the returned accessToken as Bearer authorization on the GET above via localhost port 8090. Do not send the Geoapify key to Gateway. Verify 200 and inspect suggestions, then try text=ab for 400 and omit authorization for 401.
+
+    mvn -pl services/order-service,services/api-gateway -am test
+
+Java 21 offline module tests passed with 38 Order Service, 8 Gateway and 5 event-contract tests, zero skipped. Includes seven autocomplete tests and gateway access checks. Provider responses were simulated. Live key, root clean verify and hosted CI for 8.2 remain unverified.
 
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 8.1 including Geoapify backend configuration. Some historical verification results remain outstanding. Wait for approval before 8.2. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 8.2 including address autocomplete. Some historical verification results remain outstanding. Wait for approval before 8.3. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 
