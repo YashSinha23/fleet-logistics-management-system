@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 8.10. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 9.1. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1242,9 +1242,27 @@ The browser suites exercise unavailable, unreachable and malformed routes, faile
 
 Passed locally with 55 targeted Java tests, production build, 19 frontend unit tests, booking at 320/390/750/751/1280 px, pins at 320/390/1280 px and sheet gestures at 320/390 px.
 
+### Stage 9 Part 1 — Delivery schema
+
+Stage 8 Part 10 was pushed as f2e4473. Order Service Flyway V6 adds two optional one-to-one tables keyed by orders.id. Existing orders and API responses are unchanged. No backfill or frontend work. The current booking path continues to create orders without these rows.
+
+- order_delivery_details uses orders.customer_id for sender identity and stores the sender name at booking. SELF reuses that name and requires a null recipient name. OTHER requires a separate nonblank name. Both names follow the profile limit of 150 characters. Each stop can independently have a unit and instructions. Omit unused fields with NULL. No phone or parcel attributes.
+- order_initial_quotes stores the initial road distance in meters, USD base fee, per-mile rate and distance fee in integer cents, a generated total in cents, lower and upper ETA bounds in seconds and the quote timestamp. This preserves the original estimate for later comparison. Pricing, ETA calculations, price locking and writing snapshots belong to later parts.
+
+With local PostgreSQL running and the Order Service test credentials configured, run from the repository root
+
+    mvn -pl services/order-service -am "-Dtest=DeliverySchemaTests,OrderApiIntegrationTests,OrderRepositoryTests,OrderCreationServiceTests" "-Dsurefire.failIfNoSpecifiedTests=false" test
+
+Flyway migrated the local order database to V6. All 28 targeted tests passed, including 20 schema cases for constraints, generated totals and compatibility. A separate rolled-back PostgreSQL check replayed V1–V5, inserted an order, applied V6 and confirmed the original row was identical and both new tables empty. For manual verification connect to order_db and check
+
+    SELECT version, description, success FROM flyway_schema_history WHERE version = '6';
+    SELECT to_regclass('order_delivery_details'), to_regclass('order_initial_quotes');
+
+Expect one successful migration and two non-null table names. Existing order history should remain readable. Root Maven verification and CI remain with the owner.
+
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 8.10 including failure and integration tests. Some historical verification results remain outstanding. Await approval for 9.1. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 9.1 including the delivery schema. Some historical verification results remain outstanding. Await approval for 9.2. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 
