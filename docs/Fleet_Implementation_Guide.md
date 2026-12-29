@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 9.3. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 9.4. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1313,9 +1313,34 @@ Verification
 
 3. Expect Apt 4B, Ring once, Floor 12 and Use side door respectively. Try blank or omitted fields for NULL. Try 101 unit characters or 501 instruction characters at either stop for 400 without an order. Confirm the existing frontend can still submit addresses alone.
 
+### Stage 9 Part 4 — Pricing configuration (R41 and R42)
+
+The owner reported root Maven passed for 9.3 (fcb6d3f), with CI processing. Order Service now binds immutable PricingProperties at startup using the existing Spring validation dependency. USD rates use whole cents to match the initial quote schema.
+
+| Environment variable | Spring property | Default |
+|---|---|---|
+| ORDER_BASE_FEE_CENTS | fleet.pricing.base-fee-cents | 500 ($5.00 per booking) |
+| ORDER_RATE_CENTS_PER_MILE | fleet.pricing.rate-cents-per-mile | 200 ($2.00 per pickup-to-delivery road mile) |
+
+No local setup change is required. The root .env.example lists optional overrides. To test a different rate, set the variable in the Map - Order process environment and restart. Remove the override and restart to restore the default. Both settings must be positive 32-bit integers. Blank, fractional, nonnumeric, overflowing or nonpositive values prevent startup.
+
+This part configures rates only. Part 5 uses OSRM mileage from pickup to delivery, excluding driver travel to pickup. Existing orders, API responses, frontend and database are unchanged.
+
+Verification
+
+1. From the repository root run the isolated pricing checks without external services.
+
+       mvn -pl services/order-service -am "-Dtest=PricingPropertiesTests" "-Dsurefire.failIfNoSpecifiedTests=false" test
+
+2. With local PostgreSQL running, use the following command to include startup and order regression checks.
+
+       mvn -pl services/order-service -am "-Dtest=PricingPropertiesTests,OrderServiceApplicationTests,DeliverySchemaTests,OrderApiIntegrationTests,OrderRepositoryTests,OrderCreationServiceTests" "-Dsurefire.failIfNoSpecifiedTests=false" test
+
+3. All 42 targeted tests passed locally, including 11 pricing cases for defaults, overrides and rejected values. For a manual negative check use ORDER_BASE_FEE_CENTS=0 in a temporary local run configuration. Expect a pricing binding failure. Remove the setting and confirm normal startup. Root clean verify and CI remain with the owner.
+
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 9.3 including optional units and instructions. Some historical verification results remain outstanding. Await approval for 9.4. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 9.4 including pricing configuration. Some historical verification results remain outstanding. Await approval for 9.5. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 
