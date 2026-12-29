@@ -86,12 +86,13 @@ async function check(width) {
   await at('/book')
   if (width <= 750) {
     await page.waitForFunction(() => window.scrollY === 0)
-    const action = await page.getByRole('button', { name: 'Book delivery' }).boundingBox()
+    const action = await page.getByRole('button', { name: 'Continue' }).boundingBox()
     const bar = await nav.boundingBox()
     assert.ok(action.y + action.height <= bar.y, 'Booking action covered by bottom bar')
     assert.equal(bar.y + bar.height, 800)
   }
   await click('Shuffle')
+  await click('Continue')
   await click('Book delivery')
   await at('/orders/one')
   await link('My Orders')

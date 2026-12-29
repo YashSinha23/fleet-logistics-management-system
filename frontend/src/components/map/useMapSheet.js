@@ -16,7 +16,7 @@ export default function useMapSheet() {
     start.current = null
     if (event.touches.length !== 1 || !matchMedia('(max-width: 750px)').matches) return
     // A vertical drag that starts on a booking pin belongs to Leaflet.
-    if (event.target.closest('[data-booking-pin]')) return
+    if (event.target.closest('[data-booking-pin], [data-sheet-footer]')) return
     // Content always belongs to the native scroller, even at its boundaries.
     if (body.current.contains(event.target)) return
     const { clientX, clientY } = event.touches[0]

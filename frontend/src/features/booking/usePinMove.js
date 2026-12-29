@@ -35,6 +35,7 @@ export function usePinMove(token, draft, commit, acceptRoute, disabled) {
         if (!confirmed(stop)) throw new Error('Incomplete address')
         const next = { ...draft, [key]: stop }
         const { pickup, delivery } = next
+        let route
         if (confirmed(pickup) && confirmed(delivery)) {
           if (sameLocation(pickup, delivery)) {
             setNotice('Choose a different stop. Pin restored.')
@@ -42,11 +43,14 @@ export function usePinMove(token, draft, commit, acceptRoute, disabled) {
           }
           routing = true
           setNotice('Checking the route…')
-          const route = await requestPreview(token, next, signal)
+          route = await requestPreview(token, next, signal)
           if (signal.aborted) return false
-          acceptRoute(next, route)
         }
-        commit(next)
+        if (!commit(next)) {
+          setNotice('')
+          return false
+        }
+        if (route) acceptRoute(next, route)
         setNotice('')
         return true
       } catch (err) {

@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 9.7. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 9.8A. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1428,9 +1428,26 @@ Expect HTTP 200 and Cache-Control no-store. The response includes senderFullName
 
 The targeted run passed 12 Gateway and 94 Order Service tests. A separately added live QuoteService test passed with the values above. The live check did not exercise a signed-in Gateway session. Root verification and CI remain with the owner. Discuss the review UI before Part 8 frontend changes.
 
+### Stage 9 Part 8A — Locations and delivery details
+
+Part 7 is committed as 4071316. The approved Review UI subdivisions are A (progression and delivery details), B (quote and review), C (synchronization and submission) and D (responsive refinement and regression). Together they count as one roadmap part. Keep all changes local through 8D.
+
+On /book the map stays mounted. Locations shows road miles and drive time. Continue checks the customer profile and opens Details. A missing name uses the existing profile prompt. Details shows the read-only sender, Myself or Someone else, optional units and instructions for each stop. The in-memory customer draft retains the step and inputs across Account and My Orders. Only location changes invalidate the route. Swap moves notes with their address. A different confirmed address requires confirmation before discarding populated notes. The existing Book delivery button on Details still creates a real order. Part B adds the Review step and quote retrieval.
+
+On mobile Continue expands Details, Back restores split and the booking step is independent of sheet position. Only the handle and heading resize the sheet by dragging. Fields and the scrollable body retain native scrolling. The footer is excluded from resize gestures. A short split view may require scrolling for the route summary.
+
+Verification from frontend
+
+1. Run npm test, npm run build and npm run test:browser. For focused checks run node scripts/booking-regression.mjs and node scripts/delivery-sheet-regression.mjs after building.
+2. With the usual local booking services running, start npm run dev. Shuffle, check miles and Continue. Confirm the sender, switch between recipient choices and try an empty other name. Check the 150-character name, 100-character unit and 500-character instruction limits.
+3. Enter distinct notes, go back, swap and check the notes followed each address. Try Shuffle and cancel clearing notes. Visit Account and return. Verify the step and entries survive. Only click Book delivery if a demo order is intended.
+4. On mobile scroll within the form, drag the header down to split, swipe down on the map, tap a pin and expand again. Check the notes, navigation, fixed action and independent scrolling. Verify pin dragging, pinch zoom and existing tracking and admin gestures.
+
+Build and 23 unit tests passed. All nine Chrome suites passed. After short-screen spacing adjustments booking passed again at 320, 390, 430, 750, 751, 768, 1280 and 1440 px and mobile sheet gestures at 320 and 390 px. Screenshots inspected at 320, 390 and 1280 px. API fixtures and emulated touch only. No physical keyboard, device or live booking test. The existing React Router directive warning persists.
+
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 9.7 including the quote validation API. Some historical verification results remain outstanding. Discuss the review UI before 9.8. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Stage 9.8A is implemented locally. Stage 9.8 is in progress. Some historical verification results remain outstanding. Next is 9.8B after approval. Push after 9.8D. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 
@@ -1474,7 +1491,7 @@ Each numbered list gives the parts of that stage in order. For example, the thir
 5. OSRM mileage calculation
 6. Initial ETA range
 7. Quote validation API
-8. Review UI
+8. Review UI (A: delivery details, B: quotation and review, C: synchronization and submission, D: responsive refinement and regression)
 9. Record estimate and outcome data
 10. Calculation and integration tests
 

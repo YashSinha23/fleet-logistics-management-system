@@ -1,11 +1,16 @@
-import React, { useCallback } from 'react'
+import React, { useCallback, useLayoutEffect } from 'react'
 import Sidebar from '../../components/layout/Sidebar/Sidebar'
 import FleetMap from '../../components/map/FleetMap/FleetMap'
 import useMapSheet from '../../components/map/useMapSheet'
 import styles from './Customer.module.css'
 
-export default function DeliverySheet({ heading, children, footer, pins, booking, onSheetToggle, order, trip, candidates }) {
+export default function DeliverySheet({ step, heading, children, footer, pins, booking, onSheetToggle, order, trip, candidates }) {
   const { view, setView, body, gestures } = useMapSheet()
+  useLayoutEffect(() => {
+    if (!step) return
+    body.current.scrollTop = 0
+    if (matchMedia('(max-width: 750px)').matches) setView(step === 'details' ? 'stats' : 'split')
+  }, [step, body, setView])
   const restore = useCallback(() => setView('split'), [setView])
   const expanded = view === 'stats'
 

@@ -85,7 +85,7 @@ async function run(width) {
   await page.fill('[name=password]', 'TestPassword123!')
   await button('Sign in').click()
   await button('Shuffle').click()
-  await page.getByText('1.47 km').waitFor()
+  await page.getByText('0.91 mi').waitFor()
   await drag('pickup')
   if (mobile) {
     await page.locator('article[data-view="split"]').waitFor()
