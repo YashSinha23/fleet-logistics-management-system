@@ -3,7 +3,7 @@ import { marker } from './markers'
 
 export function locationLayer({ pickup, delivery }) {
   return L.featureGroup([
-    marker(pickup, 'pickup', 'A', 'Pickup'),
-    marker(delivery, 'delivery', 'B', 'Delivery'),
-  ])
+    pickup && marker(pickup, 'pickup', 'A', 'Pickup'),
+    delivery && marker(delivery, 'delivery', 'B', 'Delivery'),
+  ].filter(Boolean))
 }

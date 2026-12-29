@@ -1,8 +1,8 @@
 .account, .dialog {
-  --muted: #536970;
-  --border: #dbe6e2;
+  --muted: var(--color-muted);
+  --border: var(--color-line);
   overflow-wrap: anywhere;
-  color: #162f36;
+  color: var(--color-ink);
 }
 .account {
   max-width: 680px;
@@ -12,7 +12,7 @@
 .account h1 { margin: 0; letter-spacing: -1px; }
 .account > p, .dialog > p { color: var(--muted); margin: 4px 0 24px; }
 .panel, .account .logout {
-  background: white;
+  background: var(--color-beige);
   border-radius: 16px;
   border: 1px solid var(--border);
 }
@@ -38,10 +38,10 @@
   border-radius: 50%;
   font-size: 22px;
   font-weight: 700;
-  color: #12483e;
-  background: #c6f6dd;
+  color: var(--color-ink);
+  background: var(--color-sage);
 }
-.identity strong { display: block; color: #162f36; font-size: 20px; }
+.identity strong { display: block; color: var(--color-ink); font-size: 20px; }
 .info { padding: 18px 26px 26px; }
 .title h2, .dialog h2 { margin: 0; letter-spacing: -.5px; }
 .title h2 { font-size: 18px; }
@@ -54,9 +54,10 @@
   margin-bottom: 4px;
 }
 .form input {
-  border: 1px solid #a6b9b4;
+  border: 1px solid var(--color-field);
   border-radius: 9px;
   color: inherit;
+  background: var(--color-ivory);
   padding: 12px;
   width: 100%;
   font: inherit;
@@ -67,7 +68,7 @@
 .form input[aria-invalid=true] { border-color: var(--color-error); }
 .account button, .dialog button {
   font: inherit;
-  color: var(--color-primary);
+  color: var(--color-ink);
   font-weight: 600;
   background: transparent;
   border: 0;
@@ -80,24 +81,25 @@
 .account .logout { margin-top: 18px; padding: 16px 26px; width: 100%; }
 .account .logout:hover { border-color: var(--color-primary); }
 .actions { margin-top: 24px; justify-content: flex-end; }
-.actions button { padding: 11px 18px; border: 1px solid var(--border); border-radius: 10px; }
-.actions button[type=submit] { background: var(--color-primary); color: white; border-color: var(--color-primary); }
-.actions button[type=submit]:enabled:hover { background: #004e40; }
-.notice { background: #ebf8f2; padding: 14px 16px 4px; border-radius: 10px; margin-top: 16px; }
+.actions button { background: var(--color-beige); padding: 11px 18px; border: 1px solid var(--border); border-radius: 10px; }
+.actions button[type=submit] { background: var(--color-primary); color: var(--color-ivory); border-color: var(--color-primary); }
+.actions button[type=submit]:enabled:hover { background: var(--color-hover); }
+.notice { background: var(--color-selection); padding: 14px 16px 4px; border-radius: 10px; margin-top: 16px; }
 .notice button { display: block; }
-.account [role=status] { color: var(--color-primary); margin-bottom: 0; }
+.account [role=status] { color: var(--color-ink); margin-bottom: 0; }
 .account [role=alert], .dialog [role=alert] { color: var(--color-error); }
 .dialog {
   width: min(440px, 100%);
   max-width: 100%;
   max-height: 95dvh;
+  background: var(--color-sage);
   border: none;
   padding: 28px;
   border-radius: 20px;
   overscroll-behavior: contain;
-  box-shadow: 0 16px 80px #102e3340;
+  box-shadow: 0 16px 80px #29282440;
 }
-.dialog::backdrop { background: #102e3380; }
+.dialog::backdrop { background: #29282480; }
 .dialog .actions { flex-direction: column-reverse; gap: 4px; }
 .dialog button { width: 100%; border: none; }
 @media (max-width: 750px) {

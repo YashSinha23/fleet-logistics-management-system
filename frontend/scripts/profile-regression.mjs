@@ -1,3 +1,4 @@
+import { locationFixture } from './booking-fixtures.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
@@ -30,6 +31,7 @@ async function check(width) {
     const path = new URL(req.url()).pathname
     if (path.endsWith('/login')) return route.fulfill({ json: { accessToken: token } })
     if (req.headers().authorization !== 'Bearer ' + token) return route.fulfill({ status: 401 })
+    if (path.startsWith('/api/v1/orders/locations/')) return locationFixture(route)
     if (path.endsWith('/auth/me')) {
       if (req.method() === 'PATCH') {
         if (fail) {
@@ -50,7 +52,7 @@ async function check(width) {
   const link = name => page.getByRole('link', { name, exact: true }).click()
   const name = page.getByRole('textbox', { name: 'Full name' })
   const dialog = page.getByRole('dialog')
-  const book = button('Create sample order')
+  const book = button('Book delivery')
   const avatar = page.getByLabel('Open account')
   const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await page.goto(origin)
@@ -64,6 +66,7 @@ async function check(width) {
   await link('Account')
   await button('Add your full name →').waitFor()
   await link('Book Delivery')
+  await button('Shuffle').click()
   if (mobile) await button('Expand delivery details').click()
   await book.click()
   await dialog.waitFor()

@@ -2,16 +2,18 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  color: white;
+  color: var(--color-ivory);
 
-  box-shadow: 0 2px 7px #21343152;
+  box-shadow: 0 2px 7px #29282452;
   border: 2px solid white;
-  font: 700 14px system-ui;
+  font: 700 14px var(--font-ui);
 }
 .pickup {
   background: var(--color-pickup);
 }
 .delivery {
+  color: var(--color-primary);
+  border: 2px solid var(--color-primary);
   background: var(--color-delivery);
 }
 .candidate {
@@ -19,13 +21,13 @@
   place-items: center;
   border-radius: 50%;
   color: var(--color-driver);
-  background: white;
+  background: var(--color-surface);
   border: 1px solid var(--color-driver);
-  box-shadow: 0 1px 4px #21343144;
+  box-shadow: 0 1px 4px #29282444;
 }
 .driver {
   background: var(--color-driver);
   box-shadow:
-    0 0 0 7px #2758972b,
-    0 2px 7px #21343144;
+    0 0 0 7px #2928242b,
+    0 2px 7px #29282444;
 }

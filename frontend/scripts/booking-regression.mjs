@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright-core'
+import { preview } from 'vite'
+import { stops, previewFor } from './booking-fixtures.mjs'
+
+const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
+const origin = 'http://127.0.0.1:' + server.httpServer.address().port
+const browser = await chromium.launch({ channel: 'chrome', headless: true })
+const token = 'test.' + Buffer.from('{"role":"CUSTOMER"}').toString('base64url') + '.signature'
+
+async function run(width) {
+  const mobile = width <= 750
+  const page = await browser.newPage({
+    viewport: { width, height: width === 320 ? 640 : 844 }, isMobile: mobile, hasTouch: mobile,
+  })
+  page.setDefaultTimeout(8000)
+  const errors = [], searches = [], previews = [], bookings = []
+  let holdPreview = false, held, refreshed = false
+  let failShuffle = true, failRoute = true
+  page.on('pageerror', e => errors.push(e.message))
+  await page.route('**/tile/**', route => route.fulfill({ body: Buffer.alloc(0) }))
+  await page.route('**/api/**', route => {
+    const req = route.request()
+    const { pathname, searchParams } = new URL(req.url())
+    if (pathname.endsWith('/login')) return route.fulfill({ json: { accessToken: token } })
+    if (req.headers().authorization !== 'Bearer ' + token) return route.fulfill({ status: 401 })
+    if (pathname.endsWith('/me')) return route.fulfill({ json: {
+      profileComplete: true, fullName: 'María Rivera', email: 'test@example.test',
+    } })
+    if (pathname.endsWith('/autocomplete')) {
+      const text = searchParams.get('text')
+      searches.push(text)
+      return route.fulfill({ json: text === 'missing' ? [] : [text === '350 Fifth' ? stops.delivery : stops.pickup] })
+    }
+    if (pathname.endsWith('/route-preview')) {
+      previews.push(req.postDataJSON())
+      if (holdPreview) {
+        held = route
+        return
+      }
+      if (refreshed) return route.fulfill({ json: {
+        ...previewFor(req.postDataJSON()), distanceMeters: 2140, durationSeconds: 420,
+      } })
+      if (failRoute) {
+        failRoute = false
+        return route.fulfill({ status: 503 })
+      }
+      return route.fulfill({ json: previewFor(req.postDataJSON()) })
+    }
+    if (pathname.endsWith('/shuffle')) {
+      if (failShuffle) {
+        failShuffle = false
+        return route.fulfill({ status: 503 })
+      }
+      return route.fulfill({ json: stops })
+    }
+    if (pathname.endsWith('/orders') && req.method() === 'POST') {
+      bookings.push(req.postDataJSON())
+      return route.fulfill({ status: 201, json: { id: 'new' } })
+    }
+    if (pathname.endsWith('/orders') && req.method() === 'GET') return route.fulfill({ json: [] })
+    if (pathname.endsWith('/tracking/new')) return route.fulfill({ json: {
+      order: { ...stops, id: 'new', status: 'DELIVERED' },
+    } })
+    errors.push(pathname)
+    return route.fulfill({ status: 404 })
+  })
+
+  const button = name => page.getByRole('button', { name, exact: true })
+  const pickup = page.getByRole('combobox', { name: 'Pickup' })
+  const delivery = page.getByRole('combobox', { name: 'Drop-off' })
+  const link = name => page.getByRole('link', { name, exact: true }).click()
+  const mapPins = page.locator('.leaflet-marker-icon')
+  const book = button('Book delivery')
+  const ready = () => page.getByText('1.47 km').waitFor()
+  await page.goto(origin)
+  await page.fill('[name=email]', 'test@example.test')
+  await page.fill('[name=password]', 'TestPassword123!')
+  await button('Sign in').click()
+  await pickup.waitFor()
+  assert.equal(await pickup.inputValue(), '')
+  assert.equal(await mapPins.count(), 0)
+  assert.ok(await book.isDisabled())
+  await pickup.fill('ab')
+  await page.waitForTimeout(510)
+  assert.equal(searches.length, 0)
+  if (mobile) await page.locator('article[data-view="details"]').waitFor()
+  await pickup.fill('missing')
+  await page.getByText('No matches in Manhattan.').waitFor()
+  await pickup.fill('Midtown')
+  const option = page.getByRole('option')
+  await option.waitFor()
+  if (mobile) await option.tap()
+  else {
+    await pickup.press('ArrowDown')
+    await pickup.press('Enter')
+  }
+  assert.equal(await pickup.inputValue(), stops.pickup.address)
+  assert.ok(await delivery.evaluate(input => input === document.activeElement))
+  await page.locator('[title="Pickup"]').waitFor({ state: 'attached' })
+  await delivery.fill('350 Fifth')
+  await option.click()
+  await button('Retry').click()
+  await ready()
+  if (mobile) await page.locator('article[data-view="split"]').waitFor()
+  assert.equal(await mapPins.count(), 2)
+  assert.equal(await page.locator('.leaflet-overlay-pane path').count(), 2)
+  assert.deepEqual(searches, ['missing', 'Midtown', '350 Fifth'])
+  assert.deepEqual(previews[0].pickup, { latitude: 40.758, longitude: -73.98 })
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await button('Swap locations').click()
+  await page.waitForFunction(() => document.querySelector('input').value === 'Empire State Building')
+  await ready()
+  assert.deepEqual(previews.at(-1).delivery, previews[0].pickup)
+  await button('Shuffle').click()
+  await page.getByText(/Couldn’t shuffle/).waitFor()
+  assert.equal(await delivery.inputValue(), stops.pickup.address)
+  await button('Clear Pickup').click()
+  assert.ok(await book.isDisabled())
+  assert.equal(await page.locator('.leaflet-overlay-pane path').count(), 0)
+  await button('Shuffle').click()
+  await ready()
+  await link('Account')
+  await link('Book Delivery')
+  await ready()
+  assert.equal(await pickup.inputValue(), stops.pickup.address)
+  assert.equal(bookings.length, 0)
+  // Swap back before the reverse-direction preview arrives. The same stop objects
+  // must still get a fresh route, and the late response must never enable booking.
+  const swap = button('Swap locations')
+  const line = page.locator('.leaflet-overlay-pane path')
+  const before = previews.length
+  holdPreview = true
+  const requested = () => page.waitForRequest(r => r.url().endsWith('/route-preview'))
+  await Promise.all([requested(), swap.click()])
+  await page.getByText('Calculating route…').waitFor()
+  assert.equal(await line.count(), 0)
+  assert.ok(await page.getByText('Calculating route…').isDisabled())
+  holdPreview = false
+  refreshed = true
+  await swap.click()
+  await page.getByText('2.14 km').waitFor()
+  await held.fulfill({ json: previewFor(previews[before]) })
+  await page.getByText('~7 min').waitFor()
+  assert.equal(previews.length, before + 2)
+  assert.deepEqual(previews.at(-1), previews[0])
+  assert.equal(await line.count(), 2)
+  assert.equal(await pickup.inputValue(), stops.pickup.address)
+  assert.equal(await delivery.inputValue(), stops.delivery.address)
+  await book.click()
+  await page.waitForURL('**/orders/new')
+  assert.deepEqual(bookings, [stops])
+  await link('Book Delivery')
+  assert.equal(await pickup.inputValue(), '')
+  assert.deepEqual(errors, [])
+  console.log(width, 'PASS search, mobile sheet, preview, retry, swap, late preview, clear, Shuffle, draft and booking')
+  await page.close()
+}
+
+try {
+  await Promise.all([320, 390, 750, 751, 1280].map(run))
+} finally {
+  await browser.close()
+  await server.close()
+}

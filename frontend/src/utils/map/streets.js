@@ -3,7 +3,7 @@ import { VectorTile } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
 
 // Draw only the local routing graph. OSRM includes directional duplicates and many short segments.
-function draw(canvas, data) {
+function draw(canvas, data, overview) {
   const layer = new VectorTile(new PbfReader(data)).layers.speeds
   if (!layer) return
   const ctx = canvas.getContext('2d')
@@ -25,12 +25,13 @@ function draw(canvas, data) {
     }
   }
   ctx.lineJoin = ctx.lineCap = 'round'
-  ctx.strokeStyle = '#d5dfdc'
-  ctx.lineWidth = 7
+  ctx.strokeStyle = '#929588'
+  ctx.lineWidth = overview ? 2.5 : 7
   ctx.stroke(streets)
-  ctx.strokeStyle = '#fff'
-  ctx.lineWidth = 5
+  ctx.strokeStyle = '#E4E3D9'
+  ctx.lineWidth = overview ? 1.6 : 5
   ctx.stroke(streets)
+  if (overview) return
   const placed = []
   for (const [name, p] of [...labels].sort((a,b) => b[1].length - a[1].length)) {
     if (name.length > 21 || placed.some(q => Math.hypot(p.x - q.x, p.y - q.y) < 82)) continue
@@ -38,18 +39,18 @@ function draw(canvas, data) {
     ctx.save()
     ctx.translate(p.x, p.y)
     ctx.rotate(p.angle)
-    ctx.font = '500 11px system-ui'
+    ctx.font = '500 11px "DM Sans Variable", system-ui'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.lineWidth = 3
     ctx.strokeText(name, 0, 0, 92)
-    ctx.fillStyle = '#526464'
+    ctx.fillStyle = '#34352F'
     ctx.fillText(name, 0, 0, 92)
     ctx.restore()
   }
 }
 
-export function streets() {
+export function streets(booking = false) {
   const layer = L.gridLayer({
     minNativeZoom: 12, maxNativeZoom: 18, noWrap: true,
     attribution: 'Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · OSRM'
@@ -62,7 +63,7 @@ export function streets() {
         if (!response.ok) throw Error('Street tiles unavailable')
         return response.arrayBuffer()
       })
-      .then(data => { draw(canvas, new Uint8Array(data)); done(null, canvas) })
+      .then(data => { draw(canvas, new Uint8Array(data), booking && z <= 13); done(null, canvas) })
       .catch(error => done(error, canvas))
     return canvas
   }

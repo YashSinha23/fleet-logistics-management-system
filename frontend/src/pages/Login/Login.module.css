@@ -16,7 +16,7 @@
   inset: 1px 1px 1px auto;
   width: auto;
   background: transparent;
-  color: var(--color-primary);
+  color: var(--color-ink);
   font-size: 14px;
 }
 .form .hint {

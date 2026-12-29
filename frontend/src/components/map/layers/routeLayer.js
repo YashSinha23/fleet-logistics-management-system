@@ -8,10 +8,10 @@ export function routeLayer({ toPickup, toDelivery }) {
   const lines = L.featureGroup()
 
   for (const [points, color] of [
-    [first, '#976221'],
-    [second, '#007967'],
+    [first, 'var(--color-driver)'],
+    [second, 'var(--color-primary)'],
   ]) {
-    L.polyline(points, { color: 'white', weight: 9 }).addTo(lines)
+    L.polyline(points, { color: 'var(--color-ivory)', weight: 9 }).addTo(lines)
     L.polyline(points, { color, weight: 5 }).addTo(lines)
   }
 

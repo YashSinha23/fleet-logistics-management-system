@@ -1,7 +1,21 @@
 :root {
-  --color-primary: #006955;
-  --color-pickup: #976221;
-  --color-delivery: #007967;
-  --color-driver: #173960;
-  --color-error: #a43125;
+  --font-ui: 'DM Sans Variable', system-ui, sans-serif;
+  --color-sage: #A5A79B;
+  --color-beige: #E8D2B5;
+  --color-primary: #590907;
+  --color-ivory: #FAF8F5;
+  --color-surface: #FFFFFF;
+  --color-ink: #292824;
+
+  --color-muted: #34352F;
+  --color-line: rgb(41 40 36 / 24%);
+  --color-field: #55574E;
+  --color-hover: #410604;
+  --color-selection: var(--color-beige);
+  --color-map: var(--color-sage);
+  --color-pickup: var(--color-primary);
+  --color-delivery: var(--color-beige);
+  --color-driver: #464D3C;
+  --color-success: #143C22;
+  --color-error: #610B18;
 }

@@ -66,6 +66,15 @@ async function run(width) {
   await see('100 drivers')
   await page.getByLabel('Manhattan fleet map').waitFor()
   assert.equal(await page.locator('aside li').count(), 100)
+  if (width > 750) {
+    const drivers = page.getByLabel('Fleet drivers')
+    assert.ok(await drivers.evaluate(list => {
+      list.scrollTop = 100
+      const scrolls = list.scrollTop > 0
+      list.scrollTop = 0
+      return scrolls && getComputedStyle(list).scrollbarWidth === 'none'
+    }))
+  }
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   const pins = page.locator('.leaflet-marker-icon[data-state]')
   const stale = page.locator('[data-state="STALE"].leaflet-marker-icon')

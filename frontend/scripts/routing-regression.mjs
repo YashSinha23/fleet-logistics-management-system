@@ -1,3 +1,4 @@
+import { locationFixture } from './booking-fixtures.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
@@ -23,6 +24,7 @@ async function check(width) {
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname
     calls.push(path)
+    if (path.startsWith('/api/v1/orders/locations/')) return locationFixture(route)
     if (path.endsWith('/login')) {
       const claims = Buffer.from(JSON.stringify({ role, exp })).toString('base64url')
       return route.fulfill({ json: { accessToken: 'test.' + claims + '.signature' } })
@@ -84,15 +86,20 @@ async function check(width) {
   await at('/book')
   if (width <= 750) {
     await page.waitForFunction(() => window.scrollY === 0)
-    const action = await page.getByRole('button', { name: 'Create sample order' }).boundingBox()
+    const action = await page.getByRole('button', { name: 'Book delivery' }).boundingBox()
     const bar = await nav.boundingBox()
     assert.ok(action.y + action.height <= bar.y, 'Booking action covered by bottom bar')
     assert.equal(bar.y + bar.height, 800)
   }
-  await click('Create sample order')
+  await click('Shuffle')
+  await click('Book delivery')
   await at('/orders/one')
   await link('My Orders')
   assert.equal(await nav.locator('[aria-current]').innerText(), 'My Orders')
+  const card = page.locator('a[href="/orders/one"]')
+  await card.waitFor()
+  assert.equal(await card.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(232, 210, 181)')
+  assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollbarWidth), 'none')
   await click('Older')
   await at('/orders?page=1')
   await page.locator('a[href="/orders/two?page=1"]').click()

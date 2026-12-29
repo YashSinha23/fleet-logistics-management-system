@@ -9,7 +9,7 @@ const icon = L.divIcon({
   iconSize: [24, 24],
   html: `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
     <rect x="4.5" y="1" width="15" height="22" rx="5" fill="currentColor" stroke="white" stroke-width="1.6"/>
-    <path d="M7 7 Q12 5 17 7 L16 10 H8Z M8 16 H16 L17 18 H7Z" fill="#152e3b"/>
+    <path d="M7 7 Q12 5 17 7 L16 10 H8Z M8 16 H16 L17 18 H7Z" fill="var(--color-ink)"/>
     <path d="M7 4h3m4 0h3" stroke="white" stroke-width="1.5"/>
   </svg>`,
 })

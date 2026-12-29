@@ -2,10 +2,10 @@
   position: relative;
   min-height: 400px;
 }
-.canvas {
+.map .canvas {
   position: absolute;
   inset: 0;
-  background: #e7eeea;
+  background: var(--color-map);
 }
 .key {
   display: flex;
@@ -19,10 +19,10 @@
   bottom: 30px;
   left: 50%;
   transform: translateX(-50%);
-  background: white;
+  background: var(--color-ivory);
   padding: 10px 16px;
   border-radius: 12px;
-  box-shadow: 0 3px 18px #18352e1a;
+  box-shadow: 0 3px 18px #2928241a;
   gap: 17px;
   font-size: 13px;
   font-weight: 650;
@@ -35,7 +35,10 @@
   color: var(--color-pickup);
 }
 .key span:last-child {
-  color: var(--color-delivery);
+  color: var(--color-primary);
+  background: var(--color-beige);
+  padding: 1px 5px;
+  border-radius: 4px;
 }
 .tileError {
   color: var(--color-error);
@@ -52,4 +55,56 @@
     font-size: 12px;
     bottom: 22px;
   }
+}
+
+/* Blend the narrow map edges into the shell, below controls and above the map pane. */
+.map .canvas::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 401;
+  pointer-events: none;
+  background:
+    linear-gradient(to bottom, var(--color-sage), transparent 30px),
+    linear-gradient(to right, var(--color-sage), transparent 28px);
+}
+@media (max-width: 750px) {
+  .map .canvas::before {
+    background: linear-gradient(to bottom, var(--color-sage), transparent 26px,
+      transparent calc(100% - 20px), var(--color-sage));
+  }
+  [data-view='map'] > .map .canvas::before { display: none; }
+}
+
+.map[data-moving] :global(.leaflet-overlay-pane) { visibility: hidden; }
+.map[data-moving] [data-booking-pin]:not(:global(.leaflet-drag-target)) {
+  pointer-events: none;
+}
+.map [data-booking-pin] {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.map [data-booking-pin]:global(.leaflet-drag-target) {
+  cursor: grabbing;
+  box-shadow: 0 0 0 6px rgb(89 9 7 / 18%), 0 6px 12px rgb(41 40 36 / 40%);
+}
+.pinNotice {
+  position: absolute;
+  z-index: 500;
+  bottom: max(28px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 36px);
+  padding: 9px 15px;
+  pointer-events: none;
+  border-radius: 12px;
+  background: var(--color-beige);
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 3px 12px rgb(41 40 36 / 18%);
 }

@@ -5,7 +5,7 @@
   justify-content: space-between;
 }
 .stops {
-  border-block: 1px solid #e3eae7;
+  border-block: 1px solid var(--color-line);
   padding: 4px 0;
   margin: 4px 0 16px;
 }
@@ -19,7 +19,7 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  color: white;
+  color: var(--color-ivory);
   font-weight: bold;
   width: 30px;
   height: 30px;
@@ -28,13 +28,15 @@
 .pickup {
   background: var(--color-pickup);
 }
-.delivery {
+.stop .delivery {
+  color: var(--color-ink);
+  border: 2px solid var(--color-primary);
   background: var(--color-delivery);
 }
 p.time {
-  color: #546970;
+  color: var(--color-muted);
 }
 .time {
   font-size: 13px;
 }
-.back { color: var(--color-primary); font-weight: 600; text-decoration: none; }
+.back { color: var(--color-ink); font-weight: 600; text-decoration: none; }

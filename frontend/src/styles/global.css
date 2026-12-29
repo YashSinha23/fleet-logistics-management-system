@@ -1,12 +1,36 @@
+@import '@fontsource-variable/dm-sans';
 @import './variables.css';
 
 * {
   box-sizing: border-box;
+  /* Hide the indicator while retaining native wheel, keyboard and touch scrolling. */
+  scrollbar-width: none;
+}
+*::-webkit-scrollbar {
+  display: none;
 }
 body {
-  font:
-    15px/1.45 system-ui,
-    sans-serif;
-  color: #162f36;
-  background: #f9faf7;
+  font: 15px/1.45 var(--font-ui);
+  color: var(--color-ink);
+  background: var(--color-sage);
+  accent-color: var(--color-ink);
+}
+h1, h2, h3 {
+  color: var(--color-ink);
+  font-weight: 720;
+  letter-spacing: -0.035em;
+}
+button, input, select, textarea, .leaflet-container, .leaflet-tooltip {
+  font-family: var(--font-ui);
+}
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+::selection {
+  background: var(--color-beige);
+  color: var(--color-ink);
+}
+.leaflet-container .leaflet-control-attribution a {
+  color: var(--color-ink);
 }

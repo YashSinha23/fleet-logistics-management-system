@@ -7,8 +7,8 @@
 .header {
   height: 68px;
   padding: 0 4%;
-  background: #102e33;
-  color: white;
+  background: var(--color-sage);
+  color: var(--color-ink);
 }
 .header strong {
   font-size: 25px;
@@ -16,10 +16,10 @@
   gap: 10px;
 }
 .header i {
-  background: #a6f1c9;
-  color: #112e33;
+  background: var(--color-beige);
+  color: var(--color-ink);
   border-radius: 9px;
-  font: 700 24px/32px system-ui;
+  font: 700 24px/32px var(--font-ui);
   width: 32px;
   text-align: center;
 }
@@ -30,11 +30,11 @@
 }
 .header em {
   letter-spacing: 0;
-  font: 500 13px system-ui;
+  font: 500 13px var(--font-ui);
   margin-left: 14px;
   padding: 5px 10px;
-  background: #24454a;
-  color: #c6f6dd;
+  background: var(--color-beige);
+  color: var(--color-ink);
   border-radius: 16px;
 }
 @media (max-width: 750px) {

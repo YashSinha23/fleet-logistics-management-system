@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 8.6. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 8.9. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1118,7 +1118,7 @@ Manual check with Auth, Gateway and restarted Map - Order using a complete custo
 
 ## Stage 8 Part 4 — Reverse geocoding
 
-GET /api/v1/orders/locations/reverse?latitude=40.7484&longitude=-73.9857 requires CUSTOMER at both Gateway and Order Service. It returns one JSON object with address, latitude and longitude for either booking stop. The [Geoapify reverse endpoint](https://apidocs.geoapify.com/docs/geocoding/reverse-geocoding/) supplies the nearest address. The response preserves the selected pin at six-decimal booking precision even if the provider returns different coordinates. No order is created. Pin dragging remains in 8.8.
+GET /api/v1/orders/locations/reverse?latitude=40.7484&longitude=-73.9857 requires CUSTOMER at both Gateway and Order Service. It returns one JSON object with address, latitude and longitude for either booking stop. The [Geoapify reverse endpoint](https://apidocs.geoapify.com/docs/geocoding/reverse-geocoding/) supplies the nearest address. The response preserves the selected pin at six-decimal booking precision even if the provider returns different coordinates. No order is created. Part 8 connects this endpoint to booking pins.
 
 Malformed or missing coordinates return 400. Both the original and rounded point must pass Manhattan validation before consuming a lookup, otherwise 400 OUTSIDE_MANHATTAN. A result without a usable Manhattan address returns 404. Autocomplete and reverse share the same per-customer and process limits (429). Provider failures and invalid envelopes return 503. Anonymous requests return 401 and other roles 403.
 
@@ -1159,9 +1159,75 @@ Order Service uses OSRM_BASE_URL (default http://127.0.0.1:5000) and OSRM_MAX_SN
 
 Java 21 offline verification passed 68 Order Service, 11 Gateway and 5 event-contract tests with zero skipped. The default suite uses a loopback OSRM fixture. The opt-in live controller and router check returned 1,467.9 m, 183.7 s and 56 points for the sample using the local graph. Root clean verify and GitHub CI for 8.6 remain with the owner.
 
+## Fleet visual identity before Stage 8 Part 7
+
+R157 applies across the current sign-in, registration, booking, tracking, orders, account and admin screens. Shared colours live in frontend/src/styles/variables.css. Use continuous sage grey #A5A79B for the page, header, map base, sheets and bottom navigation with no navbar divider. Use charcoal #292824 for headings and text, warm beige #E8D2B5 for My Orders cards, Account panels and small accents and burgundy #590907 for emphasis such as primary actions, selected navigation and route highlights. Ivory #FAF8F5 and white #FFFFFF support controls. Preserve distinct operational status colours, GPS health and error feedback. Use the shared tokens for new booking controls. R158 hides scrollbar indicators globally in global.css while keeping native scrolling. Check the driver list, order history and mobile sheet bodies with overflowing content.
+
+DM Sans Variable is the current typography choice. Vite bundles it locally from @fontsource-variable/dm-sans with the license in public/fonts. Run npm ci after pulling the dependency change. No runtime font service is required. Stage 8.7 replaces the sample booking with interactive stops.
+
+Local checks from frontend covered npm test (19 passed), npm run build and npm run test:browser (all seven Chrome suites passed). Browser previews used sample accounts and local OSRM street tiles. Review sign-in, account, booking and Fleet overview on desktop and mobile. Check the 750/751px breakpoint, marker contrast, customer navigation, status colours and sheet gestures. The existing React Router directive warning remains. Deployment and hosted checks are unverified.
+
+## Stage 8 Part 7 — Interactive Book Delivery
+
+The customer /book route now opens on Manhattan with two empty fields. Search either field (three characters, 450 ms pause), then select a result by pointer or arrow keys and Enter. Escape closes the suggestions. Unconfirmed text cannot be booked. Shuffle requests a local pair, while Swap exchanges confirmed stops. Both controls use the existing customer APIs. No new service or paid integration.
+
+CustomerArea retains the draft in React memory across customer page changes. Refresh, sign-out or successful booking clears it. BookDelivery and AddressField use the shared API client. usePreview sends coordinates only and enables submission only for a matching successful preview. Editing a stop discards the displayed route. Failed Shuffle retains the previous stops. The booking map renders static A/B markers and an outlined OSRM GeoJSON line. The beige summary shows kilometres and approximate driving minutes, excluding driver approach and waiting. No driver is displayed before booking. Explicit Book delivery submits both addresses and coordinates through the existing order API and opens the individual tracker. The profile prompt preserves both stops and still requires explicit confirmation after saving.
+
+Mobile search expands the sheet at 750px and below. Completing a pair after automatic expansion restores split view. Manual expansion, independent body scrolling, full map, marker taps and bottom navigation are retained. The desktop sidebar scrolls independently with a fixed action. Part 8 adds booking pin dragging. Part 9 synchronizes route changes. Failure coverage follows in Part 10.
+
+### Verify the booking page
+
+From frontend install locked dependencies if needed. Leave live profile credentials unset for automated fixtures.
+
+    npm ci
+    npm test
+    npm run build
+    npm run test:browser
+
+For just the new suite run node scripts/booking-regression.mjs after building. For manual checks start local infrastructure including OSRM, Auth, Gateway and Map - Order with its Geoapify key for search. Start the remaining tracking, assignment and simulation services for a full trip. Run npm run dev and sign in as a customer.
+
+1. Check the empty page, disabled action, hidden scrollbars and no driver markers. Try the 750/751px breakpoint.
+2. Select pickup and drop-off using keyboard and touch. Check A/B, road line, distance and drive time. Confirm mobile expansion and restoration. Try a manually expanded sheet too.
+3. Swap, clear and Shuffle. Confirm the old route disappears immediately on edit. Check retry after a failed preview and that a failed Shuffle preserves the selection.
+4. Visit Account and My Orders and return. Confirm both stops survive and no order exists from previewing. For an incomplete profile dismiss the prompt, reopen, save and verify that submission still requires a click.
+5. Book only when intending to create a demo order. Check both stops on the tracker, then return to a blank draft. Verify sign-out and a fresh login start empty.
+
+Production build, 19 unit tests and all eight Chrome suites passed. The new booking suite used API fixtures at 320, 390, 750, 751 and 1280 px. Desktop and mobile screenshots used local OSRM tiles and driving geometry with simulated customer and location responses. No live customer order, live provider search or physical phone test. The React Router directive warning persists. Owner plans to push after Part 9.
+
+### Stage 8 Part 8 — Draggable booking pins (R14 and R15)
+
+Customers can drag A or B on /book with a mouse or one finger. Only booking pins are editable. A pin drag leaves the mobile sheet in its current position. A tap still restores the split view from the full map. The header controls expansion and sheet content scrolls independently.
+
+Leaflet reports the drop to usePinMove. The app hides the old line and summary and pauses booking while checking the stop. One reverse lookup runs on release. With two different stops, the app requests a road preview before saving the new address, coordinates and route together. With one stop, only the address lookup is needed. A failed lookup, duplicate location or rejected route restores the previous selection. Leaving the page aborts pending work. Moving a pin never creates an order.
+
+From frontend run npm test, npm run build and npm run test:browser. For focused checks after building run node scripts/pin-regression.mjs and node scripts/delivery-sheet-regression.mjs.
+
+1. Use the Part 7 setup with Geoapify enabled for reverse lookup. Sign in as a customer, choose Shuffle and drag each pin separately. Check that only the moved address changes and the line, distance and time match the new pair.
+2. Try dropping outside Manhattan. Confirm the restoration message, original pin, address and road line. Use the fixture suite for route rejection without spending provider quota.
+3. On mobile drag vertically from a pin in split and full map views. Check the sheet stays put. Tap a pin to restore split, swipe on empty map space, pinch to zoom, expand from the header and scroll inside the sheet. Verify tracking markers remain read-only.
+
+The production build, 19 unit tests and all nine Chrome suites passed locally. Pin tests used simulated API responses and mouse or emulated touch at 320, 390 and 1280 px. No physical phone, live provider or live order test.
+
+### Stage 8 Part 9 — Address and route synchronization (R16)
+
+The booking form, map and submission use the same confirmed stops. Editing a selected address immediately removes its pin, route and metrics and disables booking until a new selection has a valid preview. Search selection, Shuffle and Swap each create a fresh draft. A preview belongs to that draft and retry attempt, even if a second Swap reuses the original two stops. Superseded requests are aborted and their results ignored.
+
+Pin drops validate the candidate before replacing the draft. The accepted preview travels with the new draft so there is no duplicate route request. Both flows check for a complete road line and finite, nonnegative distance and duration. A rejected pin move keeps the last confirmed pair. No gesture handlers or backend endpoints changed.
+
+Run npm run build, npm test and npm run test:browser in frontend. For a focused check after building run node scripts/booking-regression.mjs, node scripts/pin-regression.mjs and node scripts/delivery-sheet-regression.mjs.
+
+1. With the Part 7 services running, sign in as a customer and select Shuffle. Check both addresses, A and B, the road line and the summary.
+2. Edit one address without selecting a suggestion. Check the old route and edited pin disappear and booking is disabled. Select a new address and check the route returns. Select the same stop twice and verify booking stays disabled.
+3. With network throttling, swap twice before the first preview finishes. Check that only the latest pair supplies the distance and drive time. Clear one stop during a preview and verify no late route appears.
+4. Drag either pin, swap, then visit Account and return. Confirm the current addresses and route agree. Repeat the Part 8 mobile gesture checks. The automated suite verifies the submitted pair using a simulated order.
+
+The production build, 19 unit tests and all nine Chrome suites passed locally. The delayed double-swap test passed at 320, 390, 750, 751 and 1280 px. Tests used API fixtures and emulated touch. No live provider, physical phone or live order test.
+
+Root Maven verification, commit, push and GitHub CI remain with the owner. Part 10 covers failure and integration tests.
+
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 8.6 including OSRM route preview. Some historical verification results remain outstanding. Discuss the Book Delivery design before 8.7. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 8.9 including address and route synchronization. Some historical verification results remain outstanding. Await approval for 8.10. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 

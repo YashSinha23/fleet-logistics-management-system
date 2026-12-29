@@ -1,3 +1,4 @@
+import { locationFixture } from './booking-fixtures.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { fileURLToPath } from 'node:url'
@@ -21,6 +22,7 @@ async function run(width, height, reducedMotion) {
     const path = new URL(route.request().url()).pathname
     if (path.startsWith('/tile/')) return route.fulfill({ body: Buffer.alloc(0) })
     if (!path.startsWith('/api/')) return route.fulfill({ path: dist + (path === '/' ? '/index.html' : path) })
+    if (path.startsWith('/api/v1/orders/locations/')) return locationFixture(route)
     if (path.endsWith('/login')) return route.fulfill({ json: { accessToken: token } })
     if (path.endsWith('/me')) return route.fulfill({ json: { fullName: 'Test Customer' } })
     if (path.endsWith('/orders')) return route.fulfill({ json: [order] })
@@ -69,6 +71,8 @@ async function run(width, height, reducedMotion) {
   await page.fill('[name=password]', 'Examplepass123!')
   await click('Sign in')
   await map.waitFor()
+  await click('Shuffle')
+  await page.getByText('1.47 km').waitFor()
   await check('split')
   await swipe(135, 90, true)
   await check('split')
@@ -108,6 +112,7 @@ async function run(width, height, reducedMotion) {
   await page.locator('a[href="/orders/trip"]').click()
   const driver = page.locator('[title="Simulated driver"]')
   await driver.waitFor()
+  assert.equal(await page.locator('[data-booking-pin]').count(), 0)
   await check('split')
   await swipe(height - 120, -110)
   await check('split')

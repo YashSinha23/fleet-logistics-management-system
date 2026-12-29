@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   padding: 30px clamp(22px, 2.5vw, 44px);
-  background: #fff;
+  background: var(--color-sage);
 }
 .sidebar small {
   font-weight: 650;
@@ -10,7 +10,7 @@
   font-size: 11px;
 }
 .sidebar small {
-  color: #546970;
+  color: var(--color-muted);
 }
 .sidebar h1 {
   font-size: clamp(27px, 2.3vw, 36px);
@@ -20,7 +20,7 @@
 }
 .sidebar p {
   margin: 0 0 20px;
-  color: #536970;
+  color: var(--color-muted);
 }
 .sidebar :is(label, input, select, button) {
   display: block;
@@ -28,12 +28,12 @@
 }
 .sidebar :is(input, select) {
   padding: 12px;
-  border: 1px solid #c3cecb;
+  border: 1px solid var(--color-field);
   border-radius: 9px;
   width: 100%;
   margin: 6px 0 18px;
   color: inherit;
-  background: #fff;
+  background: var(--color-ivory);
 }
 .sidebar select {
   margin: 12px 0 0;
@@ -41,7 +41,7 @@
 .sidebar button {
   cursor: pointer;
   background: var(--color-primary);
-  color: white;
+  color: var(--color-ivory);
   font-weight: 600;
   padding: 13px 16px;
   border: none;
@@ -49,7 +49,7 @@
   width: 100%;
 }
 .sidebar button:hover {
-  background: #004e40;
+  background: var(--color-hover);
 }
 .sidebar button:disabled {
   opacity: 0.5;
@@ -58,7 +58,7 @@
 .sidebar .link,
 .sidebar .link:hover {
   background: none;
-  color: var(--color-primary);
+  color: var(--color-ink);
   font-size: 14px;
   padding: 12px 0;
   width: auto;

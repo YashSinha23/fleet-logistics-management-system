@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useEffectEvent, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { streets } from '../../../utils/map/streets'
+import { enableBookingDrag } from '../layers/bookingPin'
 import { locationLayer } from '../layers/locationLayer'
 import { routeLayer } from '../layers/routeLayer'
 import { adminVehicleLayer } from '../layers/adminVehicleLayer'
@@ -16,6 +17,7 @@ function enableMarkerTap(pin, restore) {
   const icon = pin.getElement()
   let start
   pin.on('click', restore)
+  pin.on('dragstart', () => { start = null })
   icon.addEventListener('touchstart', event => {
     start = event.touches.length === 1 ? event.touches[0] : null
   }, { passive: true })
@@ -38,8 +40,9 @@ function enableMarkerTap(pin, restore) {
   }, { passive: false })
 }
 
-export default function FleetMap({ order, trip, candidates, overview = false, drivers,
+export default function FleetMap({ pins, booking, order, trip, candidates, overview = false, drivers,
   selectedId, onSelect, following, onDrag, shownTrip, fitRequest, onDeliveryMarker }) {
+  const beginMove = useEffectEvent(key => pins.begin(key))
   const host = useRef(),
     mapRef = useRef(),
     vehicle = useRef(),
@@ -59,7 +62,7 @@ export default function FleetMap({ order, trip, candidates, overview = false, dr
       ],
     }).setView([40.7527, -73.9842], 15)
     mapRef.current = map
-    streets()
+    streets(Boolean(booking))
       .on('tileerror', () => setTileError(true))
       .addTo(map)
     L.control.zoom({ position: 'topright' }).addTo(map)
@@ -88,17 +91,30 @@ export default function FleetMap({ order, trip, candidates, overview = false, dr
     }
     // A 10 km span can exceed a narrow phone viewport at zoom 12.
     // Only change the limit on the live map, never during teardown.
-    map.setMinZoom(searchId ? 11 : 12)
-    if (!order) {
+    map.setMinZoom(booking ? 10 : searchId ? 11 : 12)
+    if (booking && !booking.pickup && !booking.delivery) {
+      map.setView([40.775, -73.97], 12, { animate: false })
+      return
+    }
+    if (!order && !booking) {
       // A route change can unmount this map before an animated reset finishes.
       map.setView([40.7527, -73.9842], 15, { animate: false })
       return
     }
 
     const group = L.layerGroup().addTo(map)
-    const stops = locationLayer(order).addTo(group)
+    const stops = locationLayer(booking ?? order).addTo(group)
     if (onDeliveryMarker) stops.eachLayer(pin => enableMarkerTap(pin, onDeliveryMarker))
+    if (booking) {
+      const keys = ['pickup', 'delivery'].filter(key => booking[key])
+      stops.getLayers().forEach((pin, i) => enableBookingDrag(pin, keys[i], beginMove))
+    }
     const bounds = stops.getBounds()
+    if (booking?.route) {
+      const line = L.geoJSON(booking.route.geometry, { color: 'var(--color-ivory)', weight: 9 }).addTo(group)
+      L.geoJSON(booking.route.geometry, { color: 'var(--color-primary)', weight: 5 }).addTo(group)
+      bounds.extend(line.getBounds())
+    }
     if (trip) {
       const { lines, positionAt } = routeLayer(trip)
       lines.addTo(group)
@@ -123,7 +139,7 @@ export default function FleetMap({ order, trip, candidates, overview = false, dr
       fit.current = null
       group.remove()
     }
-  }, [order?.id, Boolean(trip), searchId, overview, onSelect, onDrag, onDeliveryMarker])
+  }, [booking, order?.id, Boolean(trip), searchId, overview, onSelect, onDrag, onDeliveryMarker])
 
   useEffect(() => {
     fleet.current?.update(drivers ?? [])
@@ -181,9 +197,10 @@ export default function FleetMap({ order, trip, candidates, overview = false, dr
   }, [searchId, candidates])
 
   return (
-    <section className={styles.map}>
+    <section className={styles.map} data-moving={pins?.moving || undefined}>
+      {pins?.notice && <div role="status" className={styles.pinNotice}>{pins.notice}</div>}
       <div ref={host} className={styles.canvas} aria-label={overview ? 'Manhattan fleet map' : 'Manhattan delivery route'} />
-      {!overview && <div className={styles.key}>
+      {!overview && !booking && <div className={styles.key}>
         <span>● Driver</span>
         <span>A · Pickup</span>
         <span>B · Delivery</span>

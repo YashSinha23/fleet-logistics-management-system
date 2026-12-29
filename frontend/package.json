@@ -6,13 +6,14 @@
     "dev": "vite",
     "build": "vite build",
     "test": "node --test",
-    "test:browser": "node scripts/signup-regression.mjs && node scripts/routing-regression.mjs && node scripts/profile-regression.mjs && node scripts/search-regression.mjs && node scripts/delivery-sheet-regression.mjs && node scripts/admin-regression.mjs && node scripts/selection-regression.mjs",
+    "test:browser": "node scripts/signup-regression.mjs && node scripts/routing-regression.mjs && node scripts/profile-regression.mjs && node scripts/booking-regression.mjs && node scripts/pin-regression.mjs && node scripts/search-regression.mjs && node scripts/delivery-sheet-regression.mjs && node scripts/admin-regression.mjs && node scripts/selection-regression.mjs",
     "test:profile": "npm run build && node scripts/profile-regression.mjs",
     "test:routing": "npm run build && node scripts/routing-regression.mjs",
     "test:admin": "npm run build && node scripts/admin-regression.mjs && node scripts/selection-regression.mjs",
     "test:search": "npm run build && node scripts/search-regression.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "^6.0.1",
     "@mapbox/vector-tile": "^3.0.0",
     "leaflet": "^1.9.4",
     "pbf": "^5.2.1",

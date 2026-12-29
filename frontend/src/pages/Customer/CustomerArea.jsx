@@ -1,9 +1,10 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
 import { initials, useProfile } from '../../features/profile/useProfile'
 import { Account } from '../../features/profile/Profile'
 import CustomerDashboard from '../CustomerDashboard/CustomerDashboard'
-import { BookDelivery, MyOrders } from './DeliveryPages'
+import BookDelivery from '../../features/booking/BookDelivery'
+import { MyOrders } from './DeliveryPages'
 import styles from './Customer.module.css'
 
 const destinations = [
@@ -14,6 +15,7 @@ const destinations = [
 ]
 
 export default function CustomerArea({ token, logout }) {
+  const [draft, setDraft] = useState({})
   const account = useProfile(token)
   const { pathname, search } = useLocation()
   useEffect(() => { window.scrollTo(0, 0) }, [pathname, search])
@@ -34,7 +36,7 @@ export default function CustomerArea({ token, logout }) {
       </header>
       <Routes>
         <Route path="/home" element={<Navigate to="/book" replace />} />
-        <Route path="/book" element={<BookDelivery token={token} account={account} />} />
+        <Route path="/book" element={<BookDelivery draft={draft} setDraft={setDraft} token={token} account={account} />} />
         <Route path="/orders" element={<MyOrders token={token} />} />
         <Route path="/orders/:orderId" element={<CustomerDashboard token={token} />} />
         <Route path="/account" element={<Account account={account} logout={logout} />} />
