@@ -159,7 +159,10 @@ class OrderApiIntegrationTests {
                 "{}", "{\"id\":\"" + UUID.randomUUID() + "\",\"profileComplete\":true}",
                 "{\"id\":\"" + id + "\",\"profileComplete\":false}",
                 "{\"id\":\"" + id + "\",\"profileComplete\":true}"));
-        String complete = responses.stream().toList().getLast();
+        String complete = """
+                {"id":"%s","profileComplete":true,"fullName":"Alex Rivera"}
+                """.formatted(id);
+        responses.add(complete);
         responses.add(complete);
         responses.add(complete);
         profile = auth.createContext("/api/v1/auth/me", exchange -> {
@@ -186,6 +189,8 @@ class OrderApiIntegrationTests {
                 .andExpect(jsonPath("$.code").value("PROFILE_INCOMPLETE"));
         mvc.perform(get("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, bearer))
                 .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        // A complete flag without a usable sender name is an invalid Auth response.
+        mvc.perform(booking).andExpect(status().isServiceUnavailable());
         for (String stop : java.util.List.of("pickup", "delivery")) {
             String outside = body.replace(stop.equals("pickup") ? "-73.984" : "-73.995", "-73.9485");
             mvc.perform(post("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, bearer)
@@ -246,7 +251,7 @@ class OrderApiIntegrationTests {
         profile = auth.createContext("/api/v1/auth/me", exchange -> {
             try (exchange) {
                 respond(exchange, """
-                        {"id":"%s","profileComplete":true}
+                        {"id":"%s","profileComplete":true,"fullName":"Alex Rivera"}
                         """.formatted(owner));
             }
         });
@@ -257,6 +262,56 @@ class OrderApiIntegrationTests {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].pickup.address").value(pickup.get("address").asString()))
                 .andExpect(jsonPath("$[0].delivery.address").value(delivery.get("address").asString()));
+    }
+
+    @Test
+    void recipientSelectionUsesVerifiedSenderAndRejectsInvalidCombinations() throws Exception {
+        UUID owner = UUID.randomUUID();
+        String bearer = customerAuth("recipient-customer", owner);
+        profile = auth.createContext("/api/v1/auth/me", exchange -> {
+            try (exchange) {
+                respond(exchange, """
+                        {"id":"%s","profileComplete":true,"fullName":"Alex Rivera"}
+                        """.formatted(owner));
+            }
+        });
+        String url = "/api/v1/orders";
+        String body = """
+                {"pickup":{"address":"Midtown","latitude":40.753,"longitude":-73.984},
+                 "delivery":{"address":"Chelsea","latitude":40.745,"longitude":-73.995},
+                 "senderFullName":"Untrusted"%s}
+                """;
+        for (String invalid : java.util.List.of("{}", "{\"type\":\"UNKNOWN\"}",
+                "{\"type\":\"SELF\",\"fullName\":\"Wrong Name\"}", "{\"type\":\"OTHER\"}",
+                "{\"type\":\"OTHER\",\"fullName\":\"  \"}",
+                "{\"type\":\"OTHER\",\"fullName\":\"" + "x".repeat(151) + "\"}")) {
+            mvc.perform(post(url).header(HttpHeaders.AUTHORIZATION, bearer).contentType("application/json")
+                            .content(body.formatted(",\"recipient\":" + invalid)))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(get(url).header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+
+        for (String choice : java.util.List.of("", ",\"recipient\":{\"type\":\"SELF\"}",
+                ",\"recipient\":{\"type\":\"OTHER\",\"fullName\":\"  Sam Lee  \"}")) {
+            String result = mvc.perform(post(url).header(HttpHeaders.AUTHORIZATION, bearer)
+                            .contentType("application/json").content(body.formatted(choice)))
+                    .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+            UUID id = UUID.fromString(json.readTree(result).get("id").asString());
+            var row = jdbc.sql("""
+                    SELECT customer_id, sender_full_name, recipient_type, recipient_full_name
+                    FROM orders JOIN order_delivery_details ON orders.id = order_id WHERE orders.id = ?
+                    """).param(id).query().singleRow();
+            assertEquals(owner, row.get("customer_id"));
+            assertEquals("Alex Rivera", row.get("sender_full_name"));
+            boolean other = choice.contains("OTHER");
+            assertEquals(other ? "OTHER" : "SELF", row.get("recipient_type"));
+            assertEquals(other ? "Sam Lee" : null, row.get("recipient_full_name"));
+            assertEquals(0L, jdbc.sql("""
+                    SELECT count(*) FROM order_outbox WHERE order_id = ?
+                    AND (payload::text LIKE '%Alex Rivera%' OR payload::text LIKE '%Sam Lee%')
+                    """).param(id).query(Long.class).single());
+        }
     }
 
     private static void respond(com.sun.net.httpserver.HttpExchange exchange, String response) throws IOException {

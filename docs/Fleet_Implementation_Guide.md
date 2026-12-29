@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 9.1. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 9.2. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1244,7 +1244,7 @@ Passed locally with 55 targeted Java tests, production build, 19 frontend unit t
 
 ### Stage 9 Part 1 — Delivery schema
 
-Stage 8 Part 10 was pushed as f2e4473. Order Service Flyway V6 adds two optional one-to-one tables keyed by orders.id. Existing orders and API responses are unchanged. No backfill or frontend work. The current booking path continues to create orders without these rows.
+Stage 8 Part 10 was pushed as f2e4473. Order Service Flyway V6 adds two optional one-to-one tables keyed by orders.id. Existing orders and API responses are unchanged. No backfill or frontend work. Part 2 adds delivery detail writes for new orders. Quote writes remain pending.
 
 - order_delivery_details uses orders.customer_id for sender identity and stores the sender name at booking. SELF reuses that name and requires a null recipient name. OTHER requires a separate nonblank name. Both names follow the profile limit of 150 characters. Each stop can independently have a unit and instructions. Omit unused fields with NULL. No phone or parcel attributes.
 - order_initial_quotes stores the initial road distance in meters, USD base fee, per-mile rate and distance fee in integer cents, a generated total in cents, lower and upper ETA bounds in seconds and the quote timestamp. This preserves the original estimate for later comparison. Pricing, ETA calculations, price locking and writing snapshots belong to later parts.
@@ -1260,9 +1260,35 @@ Flyway migrated the local order database to V6. All 28 targeted tests passed, in
 
 Expect one successful migration and two non-null table names. Existing order history should remain readable. Root Maven verification and CI remain with the owner.
 
+### Stage 9 Part 2 — Sender and recipient (R22, R23, R29–R31, R39)
+
+The owner reported root Maven passed for 9.1 (f945435), with CI processing. Part 2 changes Order Service only. Restart Map - Order after rebuilding. No frontend change or new migration.
+
+POST /api/v1/orders still accepts pickup and delivery alone. An omitted or null recipient defaults to SELF for compatibility. An explicit recipient object accepts either {"type":"SELF"} or {"type":"OTHER","fullName":"Sam Lee"}. SELF uses the sender snapshot and must omit the name or send null. OTHER requires a nonblank name of at most 150 characters after trimming. Unknown choices and invalid combinations return 400. No phone number is required or stored.
+
+The JWT subject identifies the sender. The existing Auth /me check supplies the matching customer name before the database transaction. Incomplete profiles still return 409 PROFILE_INCOMPLETE. A complete profile without a usable name returns 503. Order creation stores the sender name, recipient type and optional other name in order_delivery_details in the same transaction as orders and order_outbox. Later profile edits leave past snapshots unchanged. The public order responses and events retain their prior shape without names. Earlier orders remain unchanged.
+
+Verification
+
+1. Run the Part 1 targeted Maven command with local PostgreSQL. All 29 tests passed locally, including five API integration tests using an HTTP Auth fixture, 20 schema cases, three transaction tests and one repository test. Root clean verify and GitHub CI remain with the owner.
+2. For an optional live demo use a completed customer profile with Auth, Gateway, Map - Order and the usual local infrastructure running. Each successful POST creates a real local order. Use an authenticated customer request with Content-Type application/json and the example below.
+
+       {
+         "pickup":{"address":"Midtown","latitude":40.753,"longitude":-73.984},
+         "delivery":{"address":"Chelsea","latitude":40.745,"longitude":-73.995},
+         "recipient":{"type":"OTHER","fullName":"Sam Lee"}
+       }
+
+3. Expect 201. Inspect the returned order ID in order_db with the following query, substituting the UUID.
+
+       SELECT sender_full_name, recipient_type, recipient_full_name
+       FROM order_delivery_details WHERE order_id = '<order UUID>';
+
+4. Confirm the profile name, OTHER and Sam Lee. Omit recipient or send SELF to verify SELF and a null recipient name. Try OTHER without a name and SELF with a name. Both should return 400 without creating an order. The existing UI continues to book for SELF until the recipient selector is added.
+
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 9.1 including the delivery schema. Some historical verification results remain outstanding. Await approval for 9.2. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 9.2 including sender and recipient handling. Some historical verification results remain outstanding. Await approval for 9.3. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 

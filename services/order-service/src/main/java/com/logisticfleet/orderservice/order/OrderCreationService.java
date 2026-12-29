@@ -27,10 +27,12 @@ public class OrderCreationService {
     }
 
     @Transactional
-    public Order create(UUID customerId, Order.Location pickup, Order.Location delivery) {
+    public Order create(UUID customerId, Order.Location pickup, Order.Location delivery,
+                        String senderName, Recipient recipient) {
         requireManhattan("pickup", pickup);
         requireManhattan("delivery", delivery);
         Order saved = orders.create(customerId, pickup, delivery);
+        orders.saveDeliveryDetails(saved.id(), senderName, recipient);
         var event = new FleetEvents.OrderCreated(
                 UUID.randomUUID(),
                 FleetEvents.ORDER_CREATED,

@@ -11,8 +11,14 @@ import java.math.BigDecimal;
 
 public record CreateOrderRequest(
         @NotNull @Valid LocationInput pickup,
-        @NotNull @Valid LocationInput delivery
+        @NotNull @Valid LocationInput delivery,
+        Recipient recipient
 ) {
+    public CreateOrderRequest {
+        // Existing two-stop clients book for the authenticated customer.
+        if (recipient == null) recipient = Recipient.SELF;
+    }
+
     public record LocationInput(
             @NotBlank String address,
             @NotNull @DecimalMin("-90") @DecimalMax("90")

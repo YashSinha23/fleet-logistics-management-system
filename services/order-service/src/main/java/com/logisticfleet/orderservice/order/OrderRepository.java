@@ -35,6 +35,19 @@ public class OrderRepository {
         this.jdbc = jdbc;
     }
 
+    void saveDeliveryDetails(UUID orderId, String senderName, Recipient recipient) {
+        jdbc.sql("""
+                INSERT INTO order_delivery_details
+                    (order_id, sender_full_name, recipient_type, recipient_full_name)
+                VALUES (:id, :sender, :type, :recipient)
+                """)
+                .param("id", orderId)
+                .param("sender", senderName)
+                .param("type", recipient.type())
+                .param("recipient", recipient.fullName(), Types.VARCHAR)
+                .update();
+    }
+
     public Order create(UUID customerId, Order.Location pickup, Order.Location delivery) {
         return jdbc.sql("""
                 INSERT INTO orders (

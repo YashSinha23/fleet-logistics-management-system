@@ -6,6 +6,7 @@ import com.logisticfleet.orderservice.order.Order;
 import com.logisticfleet.orderservice.order.OrderCancellationService;
 import com.logisticfleet.orderservice.order.OrderCreationService;
 import com.logisticfleet.orderservice.order.OrderRepository;
+import com.logisticfleet.orderservice.order.Recipient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -59,7 +60,7 @@ class OrderCreationServiceTests {
 
     @Test
     void commitsOrderAndPendingEventTogether() {
-        Order saved = orderCreation.create(customerId, PICKUP, DELIVERY);
+        Order saved = orderCreation.create(customerId, PICKUP, DELIVERY, "Alex Rivera", Recipient.SELF);
 
         String status = jdbc.sql("SELECT status FROM orders WHERE id = :id")
                 .param("id", saved.id())
@@ -81,6 +82,8 @@ class OrderCreationServiceTests {
                 })
                 .single();
 
+        assertEquals("Alex Rivera", jdbc.sql("SELECT sender_full_name FROM order_delivery_details WHERE order_id = ?")
+                .param(saved.id()).query(String.class).single());
         assertEquals("PENDING", status);
         assertEquals(saved.id(), event.orderId());
         assertEquals(FleetEvents.ORDER_CREATED, event.eventType());
@@ -100,7 +103,7 @@ class OrderCreationServiceTests {
         }).when(outbox).append(any(UUID.class), any(UUID.class), anyString(), anyString());
 
         var failure = assertThrows(IllegalStateException.class,
-                () -> orderCreation.create(customerId, PICKUP, DELIVERY));
+                () -> orderCreation.create(customerId, PICKUP, DELIVERY, "Alex Rivera", Recipient.SELF));
         assertEquals("Test failure after outbox insert", failure.getMessage());
 
         var eventId = ArgumentCaptor.forClass(UUID.class);
@@ -120,7 +123,7 @@ class OrderCreationServiceTests {
 
     @Test
     void rollsBackCancellationWhenStagingTheEventFails() {
-        Order order = orderCreation.create(customerId, PICKUP, DELIVERY);
+        Order order = orderCreation.create(customerId, PICKUP, DELIVERY, "Alex Rivera", Recipient.SELF);
         doAnswer(invocation -> {
             invocation.callRealMethod();
             throw new IllegalStateException("Test failure after cancellation event insert");
@@ -145,6 +148,10 @@ class OrderCreationServiceTests {
                 """)
                 .param("customer", customerId)
                 .update();
+        jdbc.sql("""
+                DELETE FROM order_delivery_details
+                WHERE order_id IN (SELECT id FROM orders WHERE customer_id = :customer)
+                """).param("customer", customerId).update();
         jdbc.sql("DELETE FROM orders WHERE customer_id = :customer")
                 .param("customer", customerId)
                 .update();

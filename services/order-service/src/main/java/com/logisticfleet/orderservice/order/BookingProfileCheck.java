@@ -22,9 +22,9 @@ class BookingProfileCheck {
         auth = RestClient.builder().baseUrl(url).requestFactory(factory).build();
     }
 
-    private record Status(UUID id, Boolean profileComplete) {}
+    private record Status(UUID id, Boolean profileComplete, String fullName) {}
 
-    void requireComplete(UUID customerId, String token) {
+    String requireSenderName(UUID customerId, String token) {
         Status status;
         try {
             status = auth.get().uri("/api/v1/auth/me")
@@ -45,6 +45,11 @@ class BookingProfileCheck {
         if (!status.profileComplete()) {
             throw new IncompleteProfile();
         }
+        String name = status.fullName();
+        if (name == null || name.isBlank() || name.strip().length() > 150) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        }
+        return name.strip();
     }
 
     static class IncompleteProfile extends RuntimeException {}

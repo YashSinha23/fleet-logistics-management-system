@@ -50,9 +50,10 @@ public class OrderController {
             @Valid @RequestBody CreateOrderRequest request
     ) {
         UUID customerId = customerIdFrom(token);
-        profiles.requireComplete(customerId, token.getTokenValue());
+        String senderName = profiles.requireSenderName(customerId, token.getTokenValue());
         Order saved = orderCreation.create(
-                customerId, request.pickup().toLocation(), request.delivery().toLocation());
+                customerId, request.pickup().toLocation(), request.delivery().toLocation(),
+                senderName, request.recipient());
 
         return toResponse(saved);
     }
