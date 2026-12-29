@@ -16,7 +16,8 @@ async function run(width) {
   page.setDefaultTimeout(8000)
   const errors = [], searches = [], previews = [], bookings = []
   let holdPreview = false, held, refreshed = false
-  let failShuffle = true, failRoute = true
+  const failures = [503, 422, 200]
+  let failShuffle = true
   page.on('pageerror', e => errors.push(e.message))
   await page.route('**/tile/**', route => route.fulfill({ body: Buffer.alloc(0) }))
   await page.route('**/api/**', route => {
@@ -41,9 +42,10 @@ async function run(width) {
       if (refreshed) return route.fulfill({ json: {
         ...previewFor(req.postDataJSON()), distanceMeters: 2140, durationSeconds: 420,
       } })
-      if (failRoute) {
-        failRoute = false
-        return route.fulfill({ status: 503 })
+      if (failures.length) {
+        const status = failures.shift()
+        if (status === 200) return route.fulfill({ json: { ...previewFor(req.postDataJSON()), geometry: null } })
+        return route.fulfill({ status })
       }
       return route.fulfill({ json: previewFor(req.postDataJSON()) })
     }
@@ -56,6 +58,7 @@ async function run(width) {
     }
     if (pathname.endsWith('/orders') && req.method() === 'POST') {
       bookings.push(req.postDataJSON())
+      if (bookings.length === 1) return route.fulfill({ status: 503 })
       return route.fulfill({ status: 201, json: { id: 'new' } })
     }
     if (pathname.endsWith('/orders') && req.method() === 'GET') return route.fulfill({ json: [] })
@@ -100,7 +103,14 @@ async function run(width) {
   await page.locator('[title="Pickup"]').waitFor({ state: 'attached' })
   await delivery.fill('350 Fifth')
   await option.click()
-  await button('Retry').click()
+  for (const reason of [/Route preview is unavailable/, /No driving route found/, /Route preview is unavailable/]) {
+    await page.getByText(reason).waitFor()
+    assert.ok(await book.isDisabled())
+    assert.equal(await page.locator('.leaflet-overlay-pane path').count(), 0)
+    assert.equal(await mapPins.count(), 2)
+    assert.equal(bookings.length, 0)
+    await button('Retry').click()
+  }
   await ready()
   if (mobile) await page.locator('article[data-view="split"]').waitFor()
   assert.equal(await mapPins.count(), 2)
@@ -148,12 +158,19 @@ async function run(width) {
   assert.equal(await pickup.inputValue(), stops.pickup.address)
   assert.equal(await delivery.inputValue(), stops.delivery.address)
   await book.click()
-  await page.waitForURL('**/orders/new')
+  await page.getByText(/Booking failed. Check My Orders/).waitFor()
   assert.deepEqual(bookings, [stops])
+  assert.equal(await pickup.inputValue(), stops.pickup.address)
+  assert.equal(await delivery.inputValue(), stops.delivery.address)
+  assert.equal(await line.count(), 2)
+  await page.getByText('2.14 km').waitFor()
+  await book.click()
+  await page.waitForURL('**/orders/new')
+  assert.deepEqual(bookings, [stops, stops])
   await link('Book Delivery')
   assert.equal(await pickup.inputValue(), '')
   assert.deepEqual(errors, [])
-  console.log(width, 'PASS search, mobile sheet, preview, retry, swap, late preview, clear, Shuffle, draft and booking')
+  console.log(width, 'PASS search, mobile sheet, preview, retry, swap, late preview, clear, Shuffle, draft, malformed route and booking recovery')
   await page.close()
 }
 

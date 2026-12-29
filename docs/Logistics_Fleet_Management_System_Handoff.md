@@ -2,9 +2,9 @@
 
 **Roadmap approved 2026-12-28**
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 8.9 including address and route synchronization. Some historical verification results remain outstanding. Await approval for 8.10. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 8.10 including failure and integration tests. Some historical verification results remain outstanding. Await approval for 9.1. Ask before editing frontend files.
 
-**Counting progress.** 73 numbered parts implemented through 8.9, including the 7.7A refinement. The remaining 49 MVP parts, 40 AI parts and 26 Portfolio V1 parts bring the total to 188 through Stage 20. Counts describe scope, not test sign-off or estimated effort.
+**Counting progress.** 74 numbered parts implemented through 8.10, including the 7.7A refinement. The remaining 48 MVP parts, 40 AI parts and 26 Portfolio V1 parts bring the total to 188 through Stage 20. Counts describe scope, not test sign-off or estimated effort.
 
 **Status:** Stage 5 Part 8 passed locally. Its root Maven and CI confirmation is unrecorded. The user confirmed Stage 6 Part 1 Maven and GitHub CI passed (1cebebf). The user confirmed Part 2 testing and CI passed (32173d3). The user confirmed Part 3 CI passed (8e038cf). Part 4 passed root Maven and [Backend CI](https://github.com/YashSinha23/fleet-logistics-management-system/actions/runs/51969109989) (2863e41). The user confirmed Part 5 Maven and CI passed (8869f98). Part 6 passed Maven (eeeee78). The user reported CI in progress. The user confirmed Part 7 Maven passed (5e9d962) with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update.
 **Purpose:** Give a future assistant the confirmed decisions, current implementation state, remaining decisions, and exact resume point.
@@ -672,11 +672,28 @@ Run npm run build, npm test and npm run test:browser in frontend. For a focused 
 
 The production build, 19 unit tests and all nine Chrome suites passed locally. The delayed double-swap test passed at 320, 390, 750, 751 and 1280 px. Tests used API fixtures and emulated touch. No live provider, physical phone or live order test.
 
-Root Maven verification, commit, push and GitHub CI remain with the owner. Part 10 covers failure and integration tests.
+Parts 7–9 were pushed together in 19dd2b7.
+
+### Stage 8 Part 10 — Failure and integration tests
+
+Commit 19dd2b7 was pushed to origin/main through Part 9. Part 10 changes only tests and documentation. Root Maven verification and CI results remain unconfirmed.
+
+OrderApiIntegrationTests sends a real Shuffle response through the Order Service preview and booking APIs with MockMvc, local HTTP fixtures for OSRM and Auth, and transactional PostgreSQL. The first routing request fails. The retry succeeds. The customer has no orders until explicit submission, then exactly one with both selected addresses. Test data rolls back.
+
+The browser suites exercise unavailable, unreachable and malformed routes, failed booking with preserved stops and explicit retry, rejected pin drops, rate limits, empty addresses and duplicate stops. Browser responses are simulated. No live Geoapify calls or physical device tests.
+
+1. With local PostgreSQL running and the usual test credentials configured, run from the repository root
+
+       mvn -pl services/order-service -am "-Dtest=OrderApiIntegrationTests,RoutePreviewTests,AutocompleteTests,GeoapifyClientTest,ManhattanTests" "-Dsurefire.failIfNoSpecifiedTests=false" test
+
+2. In frontend run npm run build and npm test. Then run node scripts/booking-regression.mjs, node scripts/pin-regression.mjs and node scripts/delivery-sheet-regression.mjs. Use npm run test:browser for the full suite.
+3. For manual verification use Shuffle and block the route-preview request in browser developer tools. Check that both pins remain and booking is disabled. Unblock, retry and verify the route returns. For an uncertain booking response check My Orders before resubmitting.
+
+Passed locally with 55 targeted Java tests, production build, 19 frontend unit tests, booking at 320/390/750/751/1280 px, pins at 320/390/1280 px and sheet gestures at 320/390 px.
 
 ## 9. Exact resume point
 
-**Next — await approval for 8.10, failure and integration tests. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+**Next — await approval for 9.1, delivery schema. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
 
 ### Stage 6 Part 10 — Burst verification
 
@@ -1409,4 +1426,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed Maven with CI processing. Part 5 passed local checks. Part 6 passed Maven with CI processing. Part 7 passed Maven with CI processing. Part 8 passed local checks. All eight Stage 6A parts are implemented. Stage 7 is 9/9 implemented with 7.9 CI processing at last report. Stage 8 is 9/10 implemented. Stages 9–32 are planned.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed Maven with CI processing. Part 5 passed local checks. Part 6 passed Maven with CI processing. Part 7 passed Maven with CI processing. Part 8 passed local checks. All eight Stage 6A parts are implemented. Stage 7 is 9/9 implemented with 7.9 CI processing at last report. Stage 8 is 10/10 implemented. Stages 9–32 are planned.

@@ -29,6 +29,9 @@ async function run(width) {
     if (pathname.endsWith('/reverse')) {
       const point = { latitude: Number(searchParams.get('latitude')), longitude: Number(searchParams.get('longitude')) }
       lookups.push(point)
+      if (failure === 'quota') return r.fulfill({ status: 429 })
+      if (failure === 'empty') return r.fulfill({ json: { ...point, address: '' } })
+      if (failure === 'duplicate') return r.fulfill({ json: { ...lookups[1], address: 'Moved stop 2' } })
       if (failure === 'address') return r.fulfill({ status: 400 })
       return r.fulfill({ json: { ...point, address: 'Moved stop ' + lookups.length } })
     }
@@ -62,7 +65,14 @@ async function run(width) {
     if (mobile) await touch('touchEnd')
     else await page.mouse.up()
     if (failure) {
-      await page.getByText(/Pin restored/).waitFor()
+      const reasons = {
+        address: /Select a location in Manhattan/,
+        quota: /Wait a moment before moving another pin/,
+        empty: /Address lookup unavailable/,
+        duplicate: /Choose a different stop/,
+        route: /Try a location closer to a road/,
+      }
+      await page.getByText(reasons[failure]).waitFor()
       assert.deepEqual(await pin(key).boundingBox(), box)
     } else {
       await page.waitForFunction(value => Array.from(document.querySelectorAll('input')).some(i => i.value === value), 'Moved stop ' + (count + 1))
@@ -84,9 +94,10 @@ async function run(width) {
   await drag('delivery')
   if (mobile) await page.locator('article[data-view="map"]').waitFor()
   assert.equal(previews.length, 3)
-  failure = 'address'
-  await drag('pickup')
-  assert.equal(previews.length, 3)
+  for (failure of ['address', 'quota', 'empty', 'duplicate']) {
+    await drag('pickup')
+    assert.equal(previews.length, 3)
+  }
   failure = 'route'
   await drag('delivery')
   assert.equal(previews.length, 4)

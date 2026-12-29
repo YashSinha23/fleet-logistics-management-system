@@ -2,7 +2,10 @@ package com.logisticfleet.orderservice;
 
 import com.logisticfleet.orderservice.order.Order;
 import com.logisticfleet.orderservice.order.OrderRepository;
+import com.sun.net.httpserver.HttpContext;
 import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterEach;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -125,11 +128,21 @@ class OrderApiIntegrationTests {
     }
 
     private static HttpServer auth;
+    private HttpContext profile;
+    private HttpContext routing;
+    @Autowired JsonMapper json;
+
+    @AfterEach
+    void clearFixtures() {
+        if (profile != null) auth.removeContext(profile);
+        if (routing != null) auth.removeContext(routing);
+    }
 
     @DynamicPropertySource
     static void profileServer(DynamicPropertyRegistry registry) throws IOException {
         auth = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         auth.start();
+        registry.add("osrm.base-url", () -> "http://127.0.0.1:" + auth.getAddress().getPort());
         registry.add("AUTH_SERVICE_URL", () -> "http://127.0.0.1:" + auth.getAddress().getPort());
     }
 
@@ -149,7 +162,7 @@ class OrderApiIntegrationTests {
         String complete = responses.stream().toList().getLast();
         responses.add(complete);
         responses.add(complete);
-        auth.createContext("/api/v1/auth/me", exchange -> {
+        profile = auth.createContext("/api/v1/auth/me", exchange -> {
             try (exchange) {
                 if (!bearer.equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
                     exchange.sendResponseHeaders(401, -1);
@@ -186,6 +199,71 @@ class OrderApiIntegrationTests {
         mvc.perform(booking).andExpect(status().isCreated());
         assertEquals(1L, jdbc.sql("SELECT count(*) FROM orders WHERE customer_id = ?")
                 .param(id).query(Long.class).single());
+    }
+
+    @Test
+    void shuffledStopsSurviveRoutingOutageAndOnlyBookingWritesAnOrder() throws Exception {
+        UUID owner = UUID.randomUUID();
+        String bearer = customerAuth("shuffle-customer", owner);
+        String ordersUrl = "/api/v1/orders";
+        String pair = mvc.perform(get(ordersUrl + "/locations/shuffle").header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        var stops = json.readTree(pair);
+        var pickup = stops.get("pickup");
+        var delivery = stops.get("delivery");
+        String a = pickup.get("longitude") + "," + pickup.get("latitude");
+        String b = delivery.get("longitude") + "," + delivery.get("latitude");
+        var request = json.createObjectNode();
+        for (String key : java.util.List.of("pickup", "delivery")) {
+            var point = request.putObject(key);
+            point.set("latitude", stops.get(key).get("latitude"));
+            point.set("longitude", stops.get(key).get("longitude"));
+        }
+        var attempts = new java.util.concurrent.atomic.AtomicInteger();
+        routing = auth.createContext("/route/v1/driving/", exchange -> {
+            try (exchange) {
+                if (attempts.incrementAndGet() == 1) {
+                    exchange.sendResponseHeaders(503, -1);
+                    return;
+                }
+                String response = """
+                        {"code":"Ok","waypoints":[{"distance":0,"location":[%1$s]},{"distance":0,"location":[%2$s]}],
+                         "routes":[{"distance":2150,"duration":420,"geometry":{"type":"LineString",
+                         "coordinates":[[%1$s],[%2$s]]}}]}
+                        """.formatted(a, b);
+                respond(exchange, response);
+            }
+        });
+        var preview = post(ordersUrl + "/locations/route-preview").header(HttpHeaders.AUTHORIZATION, bearer)
+                .contentType("application/json").content(request.toString());
+        mvc.perform(preview).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("ROUTING_UNAVAILABLE"));
+        mvc.perform(preview).andExpect(status().isOk()).andExpect(jsonPath("$.distanceMeters").value(2150));
+        assertEquals(2, attempts.get());
+        mvc.perform(get(ordersUrl).header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+
+        profile = auth.createContext("/api/v1/auth/me", exchange -> {
+            try (exchange) {
+                respond(exchange, """
+                        {"id":"%s","profileComplete":true}
+                        """.formatted(owner));
+            }
+        });
+        mvc.perform(post(ordersUrl).header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType("application/json").content(pair))
+                .andExpect(status().isCreated());
+        mvc.perform(get(ordersUrl).header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].pickup.address").value(pickup.get("address").asString()))
+                .andExpect(jsonPath("$[0].delivery.address").value(delivery.get("address").asString()));
+    }
+
+    private static void respond(com.sun.net.httpserver.HttpExchange exchange, String response) throws IOException {
+        byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        exchange.sendResponseHeaders(200, bytes.length);
+        exchange.getResponseBody().write(bytes);
     }
 
     private String customerAuth(String token, UUID userId) {

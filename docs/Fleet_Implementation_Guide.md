@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 8.9. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 8.10. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1223,11 +1223,28 @@ Run npm run build, npm test and npm run test:browser in frontend. For a focused 
 
 The production build, 19 unit tests and all nine Chrome suites passed locally. The delayed double-swap test passed at 320, 390, 750, 751 and 1280 px. Tests used API fixtures and emulated touch. No live provider, physical phone or live order test.
 
-Root Maven verification, commit, push and GitHub CI remain with the owner. Part 10 covers failure and integration tests.
+Parts 7–9 were pushed together in 19dd2b7.
+
+### Stage 8 Part 10 — Failure and integration tests
+
+Commit 19dd2b7 was pushed to origin/main through Part 9. Part 10 changes only tests and documentation. Root Maven verification and CI results remain unconfirmed.
+
+OrderApiIntegrationTests sends a real Shuffle response through the Order Service preview and booking APIs with MockMvc, local HTTP fixtures for OSRM and Auth, and transactional PostgreSQL. The first routing request fails. The retry succeeds. The customer has no orders until explicit submission, then exactly one with both selected addresses. Test data rolls back.
+
+The browser suites exercise unavailable, unreachable and malformed routes, failed booking with preserved stops and explicit retry, rejected pin drops, rate limits, empty addresses and duplicate stops. Browser responses are simulated. No live Geoapify calls or physical device tests.
+
+1. With local PostgreSQL running and the usual test credentials configured, run from the repository root
+
+       mvn -pl services/order-service -am "-Dtest=OrderApiIntegrationTests,RoutePreviewTests,AutocompleteTests,GeoapifyClientTest,ManhattanTests" "-Dsurefire.failIfNoSpecifiedTests=false" test
+
+2. In frontend run npm run build and npm test. Then run node scripts/booking-regression.mjs, node scripts/pin-regression.mjs and node scripts/delivery-sheet-regression.mjs. Use npm run test:browser for the full suite.
+3. For manual verification use Shuffle and block the route-preview request in browser developer tools. Check that both pins remain and booking is disabled. Unblock, retry and verify the route returns. For an uncertain booking response check My Orders before resubmitting.
+
+Passed locally with 55 targeted Java tests, production build, 19 frontend unit tests, booking at 320/390/750/751/1280 px, pins at 320/390/1280 px and sheet gestures at 320/390 px.
 
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 8.9 including address and route synchronization. Some historical verification results remain outstanding. Await approval for 8.10. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 8.10 including failure and integration tests. Some historical verification results remain outstanding. Await approval for 9.1. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 
