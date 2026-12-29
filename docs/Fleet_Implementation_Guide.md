@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 9.5. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 9.6. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1362,9 +1362,42 @@ Verification
 
 All 66 targeted tests passed, including 15 arithmetic cases and nine routing cases. The additional live check returned 1467.9 m and 183.7 s with 56 geometry points. At the default rates the distance fee was $1.82 and the total was $6.82. Road data changes may alter this example. Root clean verify and CI remain with the owner.
 
+### Stage 9 Part 6 — Initial delivery ETA (R46)
+
+The owner reported root Maven passed for 9.5 (f302c4c), with CI processing. The approved Option B estimates normal seconds from booking confirmation through delivery. PreviewRouter.Preview.initialEta(timing) and charge(rates) share one validated OSRM response. Invalid routing gives no estimate. No driver lookup, simulation speed adjustment or extra routing call is needed.
+
+Add the following allowances to OSRM driving duration. Assignment and both extra travel delays start at zero. Pickup travel is a provisional assumption to calibrate against completed trips. The wait and delay defaults match Simulation Service. Order Service reads these settings independently at startup.
+
+| Environment setting | Default seconds |
+|---|---:|
+| ETA_ASSIGNMENT_MAX_SECONDS | 180 |
+| ETA_PICKUP_TRAVEL_MIN_SECONDS | 120 |
+| ETA_PICKUP_TRAVEL_MAX_SECONDS | 360 |
+| ETA_PICKUP_WAIT_MIN_SECONDS | 30 |
+| ETA_PICKUP_WAIT_MAX_SECONDS | 90 |
+| ETA_PICKUP_DELAY_MAX_SECONDS | 60 |
+| ETA_DELIVERY_DELAY_MAX_SECONDS | 90 |
+
+The lower bound adds minimum pickup travel and collection wait (150 seconds). The upper bound sums all maxima (780 seconds). Round the driving time upward to whole seconds, then add the integer allowances. Round each resulting bound upward to minutes for display. Negative allowances, reversed ranges and sums too large for database seconds fail startup. The estimate is a planning range. Assignment failure and later ETA refinement remain separate concerns.
+
+The public preview response stays unchanged. Part 7 will assemble the quote, Part 8 will show it and Part 9 covers historical recording. Keep the original prediction separate from later updates and outcomes.
+
+Verification from the repository root
+
+1. Run the deterministic ETA and startup tests.
+
+       mvn -pl services/order-service -am "-Dtest=DeliveryEtaTests" "-Dsurefire.failIfNoSpecifiedTests=false" test
+
+2. With local PostgreSQL available, repeat the Part 5 regression command with DeliveryEtaTests added to the test list. All 91 targeted cases passed, including 25 ETA cases and a one-request check for pricing and ETA.
+3. With OSRM running on port 5000, run the additional live check.
+
+       mvn -pl services/order-service -am "-Dtest=RoutePreviewTests#localRouteWhenRequestedOtherwiseUseFixture" "-Dfleet.liveOsrm=true" "-Dsurefire.failIfNoSpecifiedTests=false" test
+
+The local route returned 1467.9 meters and 183.7 seconds. The resulting range was 334–964 seconds (6–17 minutes) and the price remained $6.82. This verifies the calculation. Accuracy against actual completed deliveries remains unmeasured. Root clean verify and CI remain with the owner.
+
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 9.5 including OSRM mileage calculation. Some historical verification results remain outstanding. Await approval for 9.6. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 9.6 including the initial delivery ETA range. Some historical verification results remain outstanding. Await approval for 9.7. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 

@@ -1,5 +1,7 @@
 package com.logisticfleet.orderservice.location;
 
+import com.logisticfleet.orderservice.eta.DeliveryEta;
+import com.logisticfleet.orderservice.eta.EtaProperties;
 import com.logisticfleet.orderservice.pricing.PricingProperties;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
@@ -51,6 +53,7 @@ class RoutePreviewTests {
     @Autowired MockMvc mvc;
     @Autowired RoutePreviewController controller;
     @Autowired PricingProperties rates;
+    @Autowired EtaProperties timing;
     @MockitoBean JwtDecoder decoder;
 
     @DynamicPropertySource
@@ -138,7 +141,7 @@ class RoutePreviewTests {
     }
 
     @Test
-    void pricesOnlyTheValidatedRoadLegWithoutAnotherRouteRequest() throws Exception {
+    void priceAndEtaShareOneValidatedRoadLeg() throws Exception {
         statusCode = 200;
         body = OK;
         var request = tools.jackson.databind.json.JsonMapper.builder().build()
@@ -148,6 +151,8 @@ class RoutePreviewTests {
         var charge = route.charge(new PricingProperties(500, 200));
         assertEquals(182, charge.distanceFeeCents());
         assertEquals(682L, charge.totalCents());
+        var defaults = new EtaProperties(180, 120, 360, 30, 90, 60, 90);
+        assertEquals(new DeliveryEta(334, 964), route.initialEta(defaults));
         assertEquals(before + 1, calls.get());
 
         statusCode = 400;
@@ -155,6 +160,9 @@ class RoutePreviewTests {
         var failure = assertThrows(RoutePreviewController.PreviewFailure.class,
                 () -> controller.preview(request).charge(rates));
         assertEquals("NO_ROUTE", failure.getMessage());
+        var etaFailure = assertThrows(RoutePreviewController.PreviewFailure.class,
+                () -> controller.preview(request).initialEta(timing));
+        assertEquals("NO_ROUTE", etaFailure.getMessage());
     }
 
     @Test
@@ -172,6 +180,11 @@ class RoutePreviewTests {
         var charge = route.charge(rates);
         assertEquals(rates.baseFeeCents(), charge.baseFeeCents());
         assertEquals(rates.rateCentsPerMile(), charge.rateCentsPerMile());
+        var eta = route.initialEta(timing);
+        assertTrue(eta.minimumSeconds() >= route.durationSeconds());
+        assertTrue(eta.maximumSeconds() >= eta.minimumSeconds());
+        System.out.printf("Initial ETA %d-%d seconds (%d-%d minutes)%n", eta.minimumSeconds(),
+                eta.maximumSeconds(), eta.minimumMinutes(), eta.maximumMinutes());
         System.out.printf("Road charge %d cents for %.1f meters%n", charge.totalCents(), route.distanceMeters());
         System.out.printf("Route check %s %.1f m %.1f s %d points%n", url, route.distanceMeters(),
                 route.durationSeconds(), route.geometry().coordinates().size());

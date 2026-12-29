@@ -1,5 +1,7 @@
 package com.logisticfleet.orderservice.location;
 
+import com.logisticfleet.orderservice.eta.DeliveryEta;
+import com.logisticfleet.orderservice.eta.EtaProperties;
 import com.logisticfleet.orderservice.location.RoutePreviewController.Point;
 import com.logisticfleet.orderservice.location.RoutePreviewController.PreviewFailure;
 import com.logisticfleet.orderservice.pricing.PricingProperties;
@@ -17,6 +19,10 @@ import static org.springframework.http.HttpStatus.*;
 @Component
 class PreviewRouter {
     record Preview(double distanceMeters, double durationSeconds, Geometry geometry) {
+        DeliveryEta initialEta(EtaProperties timing) {
+            return DeliveryEta.estimate(durationSeconds, timing);
+        }
+
         RoadCharge charge(PricingProperties rates) {
             return RoadCharge.calculate(distanceMeters, rates);
         }
