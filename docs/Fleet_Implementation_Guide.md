@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 8.3. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 8.4. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1112,13 +1112,25 @@ Autocomplete filters provider results before and after rounding to booking preci
 
     mvn -pl services/order-service -am test
 
-Java 21 offline verification passed 53 Order Service and 5 event-contract tests, zero skipped. Includes 15 boundary cases, mocked autocomplete and authenticated API checks for invalid pickup and delivery, zero orders after rejection and successful subsequent creation. Owner handles root clean verify and hosted CI for 8.3.
+Java 21 offline verification passed 53 Order Service and 5 event-contract tests, zero skipped. Includes 15 boundary cases, mocked autocomplete and authenticated API checks for invalid pickup and delivery, zero orders after rejection and successful subsequent creation. Owner confirmed Maven verification and green CI for 8.3 (0ffdbca).
 
 Manual check with Auth, Gateway and restarted Map - Order using a complete customer profile and Bearer token. POST /api/v1/orders via port 8090 with pickup (40.758, -73.98) and delivery (40.7447, -73.9485). Include address, latitude and longitude for each stop. Expect 400 for delivery. Swap the stops to verify pickup rejection. Replace the outside stop with (40.7484, -73.9857) for 201 only if creating a real demo order is intended.
 
+## Stage 8 Part 4 — Reverse geocoding
+
+GET /api/v1/orders/locations/reverse?latitude=40.7484&longitude=-73.9857 requires CUSTOMER at both Gateway and Order Service. It returns one JSON object with address, latitude and longitude for either booking stop. The [Geoapify reverse endpoint](https://apidocs.geoapify.com/docs/geocoding/reverse-geocoding/) supplies the nearest address. The response preserves the selected pin at six-decimal booking precision even if the provider returns different coordinates. No order is created. Pin dragging remains in 8.8.
+
+Malformed or missing coordinates return 400. Both the original and rounded point must pass Manhattan validation before consuming a lookup, otherwise 400 OUTSIDE_MANHATTAN. A result without a usable Manhattan address returns 404. Autocomplete and reverse share the same per-customer and process limits (429). Provider failures and invalid envelopes return 503. Anonymous requests return 401 and other roles 403.
+
+For manual testing keep GEOAPIFY_API_KEY blank in .env.example. Revoke any key ever committed and configure a fresh key only in Map - Order. With Auth running, restart Map - Order and Gateway. Use the 8.2 customer login instructions and send the GET above through http://localhost:8090 with Bearer authorization. Check the returned address and unchanged coordinates. Try latitude=40.7447&longitude=-73.9485 for a local rejection. Leave at least 350 ms between valid requests.
+
+    mvn -pl services/order-service,services/api-gateway -am test
+
+Java 21 offline module checks passed 57 Order Service, 9 Gateway and 5 event-contract tests with zero skipped. Mocked and loopback checks covered authorization, invalid and outside points, coordinate preservation, missing matches, provider errors and reverse request construction. Live reverse lookup, root clean verify and hosted CI for 8.4 remain unverified.
+
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 8.3 including Manhattan validation. Some historical verification results remain outstanding. Wait for approval before 8.4. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 8.4 including reverse geocoding. Some historical verification results remain outstanding. Wait for approval before 8.5. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 

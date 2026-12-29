@@ -122,4 +122,55 @@ class AutocompleteTests {
         assertFalse(budget.acquire("a", Instant.ofEpochSecond(86399)));
         assertTrue(budget.acquire("a", Instant.ofEpochSecond(86400)));
     }
+
+    private static final String REVERSE = "/api/v1/orders/locations/reverse";
+
+    @Test
+    void reversePreservesPinAndReturnsOnlyAddressAndBookingCoordinates() throws Exception {
+        when(decoder.decode("pin")).thenReturn(Jwt.withTokenValue("pin").header("alg", "RS256")
+                .subject("pin-user").claim("role", "CUSTOMER").build());
+        when(client.get(GeoapifyClient.Operation.REVERSE, Map.of("lat", "40.7484", "lon", "-73.9857",
+                "lang", "en", "limit", "1"))).thenReturn("""
+                {"results":[{"formatted":" 350 Fifth Avenue ","lat":40.7485,"lon":-73.9856,"extra":"hidden"}]}
+                """);
+        mvc.perform(get(REVERSE).param("latitude", "40.74840021").param("longitude", "-73.9856999")
+                        .header("Authorization", "Bearer pin"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.address").value("350 Fifth Avenue"))
+                .andExpect(jsonPath("$.latitude").value(40.7484))
+                .andExpect(jsonPath("$.longitude").value(-73.9857))
+                .andExpect(jsonPath("$.extra").doesNotExist());
+    }
+
+    @Test
+    void reverseRejectsUnauthorizedAndInvalidPinsBeforeProviderCall() throws Exception {
+        mvc.perform(get(REVERSE)).andExpect(status().isUnauthorized());
+        for (String role : new String[]{"ADMIN", "DISPATCHER", "TRACKING_SERVICE"}) {
+            mvc.perform(get(REVERSE).header("Authorization", bearer(role))).andExpect(status().isForbidden());
+        }
+        String auth = bearer("CUSTOMER");
+        mvc.perform(get(REVERSE).header("Authorization", auth)).andExpect(status().isBadRequest());
+        for (String lat : new String[]{"bad", "91", "Infinity", "NaN"}) {
+            mvc.perform(get(REVERSE).header("Authorization", auth).param("latitude", lat)
+                    .param("longitude", "-73.98")).andExpect(status().isBadRequest());
+        }
+        mvc.perform(get(REVERSE).header("Authorization", auth).param("latitude", "40.7447")
+                        .param("longitude", "-73.9485")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("OUTSIDE_MANHATTAN"));
+        verifyNoInteractions(client);
+    }
+
+    @Test
+    void reverseHandlesNoMatchOutsideResultAndProviderFailure() {
+        var jwt = Jwt.withTokenValue("pin").header("alg", "RS256").subject("user").build();
+        when(client.get(any(), anyMap())).thenReturn("{\"results\":[]}", """
+                {"results":[{"formatted":"Queens","lat":40.7447,"lon":-73.9485}]}
+                """, "broken").thenThrow(new GeoapifyClient.Unavailable());
+        for (int expected : new int[]{404, 404, 503, 503}) {
+            var controller = new AutocompleteController(client, json);
+            var failure = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> controller.reverse(jwt, 40.7484, -73.9857));
+            assertEquals(expected, failure.getStatusCode().value());
+            assertNull(failure.getCause());
+        }
+    }
 }

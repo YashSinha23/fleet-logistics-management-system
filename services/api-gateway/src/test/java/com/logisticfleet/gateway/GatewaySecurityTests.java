@@ -42,7 +42,7 @@ class GatewaySecurityTests {
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({"GET,/api/v1/auth/me", "PATCH,/api/v1/auth/me",
-            "GET,/api/v1/orders/locations/autocomplete"})
+            "GET,/api/v1/orders/locations/autocomplete", "GET,/api/v1/orders/locations/reverse"})
     void requiresCustomerBeforeProxying(String method, String path) throws Exception {
         var request = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request(
                 org.springframework.http.HttpMethod.valueOf(method), path);

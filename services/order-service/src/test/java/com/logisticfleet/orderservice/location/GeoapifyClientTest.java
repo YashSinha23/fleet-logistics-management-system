@@ -100,4 +100,15 @@ class GeoapifyClientTest {
         var client = new GeoapifyClient(base, "fake", "1500", "100");
         assertThrows(GeoapifyClient.Unavailable.class, () -> client.get(AUTOCOMPLETE, Map.of()));
     }
+
+    @Test
+    void reverseUsesProviderPathAndServerKey() {
+        try (var client = new GeoapifyClient(base, "fake", "1500", "3000")) {
+            assertEquals("{}", client.get(GeoapifyClient.Operation.REVERSE,
+                    Map.of("lat", "40.7484", "lon", "-73.9857")));
+            assertEquals("/v1/geocode/reverse", received.getPath());
+            assertEquals(java.util.Set.of("lat=40.7484", "lon=-73.9857", "format=json", "apiKey=fake"),
+                    java.util.Set.of(received.getQuery().split("&")));
+        }
+    }
 }
