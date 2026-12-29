@@ -23,7 +23,8 @@ class OrderSecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/orders/locations/autocomplete",
-                                "/api/v1/orders/locations/reverse").hasRole("CUSTOMER")
+                                "/api/v1/orders/locations/reverse",
+                                "/api/v1/orders/locations/shuffle").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/orders/health").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/orders").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/orders", "/api/v1/orders/{orderId}").hasAnyRole("CUSTOMER", "DISPATCHER")

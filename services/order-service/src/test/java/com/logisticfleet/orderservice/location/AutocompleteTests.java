@@ -123,6 +123,48 @@ class AutocompleteTests {
         assertTrue(budget.acquire("a", Instant.ofEpochSecond(86400)));
     }
 
+    private static final String SHUFFLE = "/api/v1/orders/locations/shuffle";
+
+    @Test
+    void shuffleIsCustomerOnlyAndDoesNotCallGeoapify() throws Exception {
+        mvc.perform(get(SHUFFLE)).andExpect(status().isUnauthorized());
+        for (String role : new String[]{"ADMIN", "DISPATCHER", "TRACKING_SERVICE"}) {
+            mvc.perform(get(SHUFFLE).header("Authorization", bearer(role))).andExpect(status().isForbidden());
+        }
+        var response = mvc.perform(get(SHUFFLE).header("Authorization", bearer("CUSTOMER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pickup.address").isNotEmpty())
+                .andExpect(jsonPath("$.delivery.address").isNotEmpty())
+                .andReturn().getResponse();
+        var pair = json.readValue(response.getContentAsByteArray(), ShuffleController.Pair.class);
+        assertNotEquals(pair.pickup().address(), pair.delivery().address());
+        assertTrue(ShuffleController.eligible(pair.pickup(), pair.delivery()));
+        verifyNoInteractions(client);
+    }
+
+    @Test
+    void everyShufflePickupHasDistinctChoicesInTheDemoRange() throws Exception {
+        try (var input = getClass().getResourceAsStream("/shuffle-addresses.json")) {
+            var stops = java.util.List.of(json.readValue(input, ShuffleController.Stop[].class));
+            assertEquals(100, stops.size());
+            var coordinates = new java.util.HashSet<java.util.List<Double>>();
+            for (var pickup : stops) {
+                assertTrue(Manhattan.covers(pickup.latitude(), pickup.longitude()));
+                assertTrue(coordinates.add(java.util.List.of(pickup.latitude(), pickup.longitude())));
+                assertFalse(ShuffleController.eligible(pickup, pickup));
+                assertTrue(stops.stream().filter(stop -> ShuffleController.eligible(pickup, stop)).count() >= 3);
+            }
+        }
+    }
+
+    @Test
+    void shuffleSkipsVeryShortAndLongTrips() {
+        var start = new ShuffleController.Stop("Start", 40.75, -73.98);
+        assertFalse(ShuffleController.eligible(start, new ShuffleController.Stop("Near", 40.751, -73.98)));
+        assertTrue(ShuffleController.eligible(start, new ShuffleController.Stop("Mid", 40.76, -73.98)));
+        assertFalse(ShuffleController.eligible(start, new ShuffleController.Stop("Far", 40.80, -73.98)));
+    }
+
     private static final String REVERSE = "/api/v1/orders/locations/reverse";
 
     @Test

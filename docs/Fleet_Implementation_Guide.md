@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 8.4. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 8.5. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1126,11 +1126,25 @@ For manual testing keep GEOAPIFY_API_KEY blank in .env.example. Revoke any key e
 
     mvn -pl services/order-service,services/api-gateway -am test
 
-Java 21 offline module checks passed 57 Order Service, 9 Gateway and 5 event-contract tests with zero skipped. Mocked and loopback checks covered authorization, invalid and outside points, coordinate preservation, missing matches, provider errors and reverse request construction. Live reverse lookup, root clean verify and hosted CI for 8.4 remain unverified.
+Java 21 offline module checks passed 57 Order Service, 9 Gateway and 5 event-contract tests with zero skipped. Mocked and loopback checks covered authorization, invalid and outside points, coordinate preservation, missing matches, provider errors and reverse request construction. Owner confirmed Maven passed for 8.4 (bdf6b17). CI was processing at last report.
+
+## Stage 8 Part 5 — Local Shuffle dataset
+
+GET /api/v1/orders/locations/shuffle requires CUSTOMER at Gateway and Order Service. It returns pickup and delivery objects with address, latitude and longitude. Each request picks a random pickup and then one of its eligible destinations. A pair may recur on later requests. No order, provider call, route request or database write occurs. Frontend integration follows in 8.7.
+
+Order Service loads shuffle-addresses.json at startup and checks the addresses, Manhattan coverage and availability of destinations. The selection range is 800–4,000 metres of approximate straight-line separation using 111,200 m per degree latitude and 84,200 m per degree longitude. This is a demo selection rule only. Stage 8.6 provides actual route previews.
+
+Data source is the [NYC DOHMH public address data on NYC Open Data](https://data.nyc.gov/Health/DOHMH-New-York-City-Restaurant-Inspection-Results/43nn-pn8j). Keep only building, street, ZIP and coordinates from distinct Manhattan records. Normalize street labels, round coordinates to six decimals, sample across latitude and keep at least 350 m between stops. Check each point and its nearest road against the borough and require a road snap within 35 m. Before replacing the dataset, verify all eligible directions with local OSRM table distances. The 100 stops had a maximum snap of 21.26 m and at least three destinations each. All 4,818 eligible directions returned positive distances on the local graph (827.7–11,623.5 m).
+
+    mvn -pl services/order-service,services/api-gateway -am test
+
+Java 21 offline checks passed all 60 Order Service, 10 Gateway and 5 event-contract tests with zero skipped. Checks include endpoint authorization, response structure, no Geoapify interaction, coordinate uniqueness, coverage and distance rules. Owner handles root clean verify and hosted CI for 8.5.
+
+Manual verification with Auth and normal infrastructure running requires restarting Map - Order and Gateway. Sign in as in 8.2 and send repeated GET requests to http://localhost:8090/api/v1/orders/locations/shuffle with a customer Bearer token. Expect 200 with distinct stops and no new order. Omit the token for 401 or use an admin token for 403. No Geoapify key or running OSRM instance is needed for Shuffle itself.
 
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 8.4 including reverse geocoding. Some historical verification results remain outstanding. Wait for approval before 8.5. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 8.5 including local Shuffle. Some historical verification results remain outstanding. Wait for approval before 8.6. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 
