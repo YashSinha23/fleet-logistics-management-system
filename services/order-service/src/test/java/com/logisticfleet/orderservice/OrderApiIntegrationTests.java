@@ -146,6 +146,9 @@ class OrderApiIntegrationTests {
                 "{}", "{\"id\":\"" + UUID.randomUUID() + "\",\"profileComplete\":true}",
                 "{\"id\":\"" + id + "\",\"profileComplete\":false}",
                 "{\"id\":\"" + id + "\",\"profileComplete\":true}"));
+        String complete = responses.stream().toList().getLast();
+        responses.add(complete);
+        responses.add(complete);
         auth.createContext("/api/v1/auth/me", exchange -> {
             try (exchange) {
                 if (!bearer.equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
@@ -170,6 +173,16 @@ class OrderApiIntegrationTests {
                 .andExpect(jsonPath("$.code").value("PROFILE_INCOMPLETE"));
         mvc.perform(get("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, bearer))
                 .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        for (String stop : java.util.List.of("pickup", "delivery")) {
+            String outside = body.replace(stop.equals("pickup") ? "-73.984" : "-73.995", "-73.9485");
+            mvc.perform(post("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, bearer)
+                            .contentType("application/json").content(outside))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("OUTSIDE_MANHATTAN"))
+                    .andExpect(jsonPath("$.stop").value(stop));
+        }
+        assertEquals(0L, jdbc.sql("SELECT count(*) FROM orders WHERE customer_id = ?")
+                .param(id).query(Long.class).single());
         mvc.perform(booking).andExpect(status().isCreated());
         assertEquals(1L, jdbc.sql("SELECT count(*) FROM orders WHERE customer_id = ?")
                 .param(id).query(Long.class).single());

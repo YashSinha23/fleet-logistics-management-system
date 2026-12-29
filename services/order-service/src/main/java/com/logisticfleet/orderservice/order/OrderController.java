@@ -57,6 +57,15 @@ public class OrderController {
         return toResponse(saved);
     }
 
+    @ExceptionHandler(OrderCreationService.OutsideManhattan.class)
+    ProblemDetail outsideManhattan(OrderCreationService.OutsideManhattan failure) {
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+                "Choose a " + failure.stop + " location in Manhattan.");
+        problem.setProperty("code", "OUTSIDE_MANHATTAN");
+        problem.setProperty("stop", failure.stop);
+        return problem;
+    }
+
     @ExceptionHandler(BookingProfileCheck.IncompleteProfile.class)
     ProblemDetail incompleteProfile() {
         var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,

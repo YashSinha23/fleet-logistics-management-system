@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 8.2. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 8.3. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1092,7 +1092,7 @@ Local offline Maven run with the key unset passed all 31 Order Service and 5 eve
 
 ## Stage 8 Part 2 — Customer address autocomplete
 
-GET /api/v1/orders/locations/autocomplete?text=350%20Fifth uses the existing orders route. Both Gateway and Order Service require CUSTOMER. The same lookup supports either stop. A successful response is an ordered JSON array of up to five unique suggestions with address, latitude and longitude. No matches returns []. Search creates no orders. The [Geoapify autocomplete](https://apidocs.geoapify.com/docs/geocoding/address-autocomplete/) rectangle narrows results around Manhattan but can include adjacent boroughs. Exact validation follows in 8.3.
+GET /api/v1/orders/locations/autocomplete?text=350%20Fifth uses the existing orders route. Both Gateway and Order Service require CUSTOMER. The same lookup supports either stop. A successful response is an ordered JSON array of up to five unique suggestions with address, latitude and longitude. No matches returns []. Search creates no orders. The [Geoapify autocomplete](https://apidocs.geoapify.com/docs/geocoding/address-autocomplete/) rectangle narrows results around Manhattan but can include adjacent boroughs. Part 8.3 filters these results using the borough boundary.
 
 Send 3–150 trimmed characters without embedded controls. Missing or invalid text returns 400, missing authentication 401 and other roles 403. Local throttling returns 429. Missing credentials, upstream quota or transport failures and malformed response envelopes return 503. Incomplete individual rows are skipped. Leave at least 350 ms between searches for one customer. The client UI should debounce typing and ignore stale results in 8.7. The process allows three attempts per rolling second and 2,000 per rolling 24 hours across customers. These in-memory counts reset on restart and do not cover other instances or other uses of the key. Check the free project quota before live tests.
 
@@ -1100,11 +1100,25 @@ For a live check create a free project at [MyProjects](https://myprojects.geoapi
 
     mvn -pl services/order-service,services/api-gateway -am test
 
-Java 21 offline module tests passed with 38 Order Service, 8 Gateway and 5 event-contract tests, zero skipped. Includes seven autocomplete tests and gateway access checks. Provider responses were simulated. Live key, root clean verify and hosted CI for 8.2 remain unverified.
+Java 21 offline module tests passed with 38 Order Service, 8 Gateway and 5 event-contract tests, zero skipped. Includes seven autocomplete tests and gateway access checks. Provider responses were simulated. Owner confirmed live Geoapify and root clean verify passed and pushed 7a04634. Both workflows were processing at last report.
+
+## Stage 8 Part 3 — Manhattan validation
+
+Order Service uses the [NYC Department of City Planning Borough Boundaries dataset, water excluded](https://data.cityofnewyork.us/d/gthc-hcne). The bundled manhattan.geojson comes from the [GeoJSON export](https://data.cityofnewyork.us/resource/gthc-hcne.geojson). To refresh, select borocode 1 (Manhattan), retain its MultiPolygon geometry with all rings in longitude/latitude order and round coordinates to six decimal places. The current snapshot contains 36 polygons and one interior hole. Review changes and run the boundary tests before replacing it.
+
+Manhattan.covers uses Java Path2D with even-odd winding and includes shoreline points. Borough islands and Marble Hill count as Manhattan. This check uses coordinates, not the address label. Road reachability is separate. No runtime boundary download, additional Geoapify request or database change is required.
+
+Autocomplete filters provider results before and after rounding to booking precision. It can return fewer than five suggestions. OrderCreationService checks pickup then delivery after the existing profile gate and before any order or outbox write. A rejected stop returns HTTP 400 with code OUTSIDE_MANHATTAN and stop pickup or delivery. Existing orders remain readable.
+
+    mvn -pl services/order-service -am test
+
+Java 21 offline verification passed 53 Order Service and 5 event-contract tests, zero skipped. Includes 15 boundary cases, mocked autocomplete and authenticated API checks for invalid pickup and delivery, zero orders after rejection and successful subsequent creation. Owner handles root clean verify and hosted CI for 8.3.
+
+Manual check with Auth, Gateway and restarted Map - Order using a complete customer profile and Bearer token. POST /api/v1/orders via port 8090 with pickup (40.758, -73.98) and delivery (40.7447, -73.9485). Include address, latitude and longitude for each stop. Expect 400 for delivery. Swap the stops to verify pickup rejection. Replace the outside stop with (40.7484, -73.9857) for 201 only if creating a real demo order is intended.
 
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 8.2 including address autocomplete. Some historical verification results remain outstanding. Wait for approval before 8.3. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 8.3 including Manhattan validation. Some historical verification results remain outstanding. Wait for approval before 8.4. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 

@@ -1,6 +1,7 @@
 package com.logisticfleet.orderservice.order;
 
 import com.logisticfleet.events.FleetEvents;
+import com.logisticfleet.orderservice.location.Manhattan;
 import com.logisticfleet.orderservice.events.OrderOutboxRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +28,8 @@ public class OrderCreationService {
 
     @Transactional
     public Order create(UUID customerId, Order.Location pickup, Order.Location delivery) {
+        requireManhattan("pickup", pickup);
+        requireManhattan("delivery", delivery);
         Order saved = orders.create(customerId, pickup, delivery);
         var event = new FleetEvents.OrderCreated(
                 UUID.randomUUID(),
@@ -45,6 +48,20 @@ public class OrderCreationService {
                 json.writeValueAsString(event)
         );
         return saved;
+    }
+
+    private static void requireManhattan(String stop, Order.Location location) {
+        if (!Manhattan.covers(location.latitude().doubleValue(), location.longitude().doubleValue())) {
+            throw new OutsideManhattan(stop);
+        }
+    }
+
+    static final class OutsideManhattan extends RuntimeException {
+        final String stop;
+
+        OutsideManhattan(String stop) {
+            this.stop = stop;
+        }
     }
 
     private static FleetEvents.Coordinates coordinates(Order.Location location) {

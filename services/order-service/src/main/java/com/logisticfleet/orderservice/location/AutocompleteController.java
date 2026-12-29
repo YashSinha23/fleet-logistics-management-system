@@ -43,7 +43,7 @@ class AutocompleteController {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
         }
         try {
-            // Search rectangle only. A suggested stop still needs borough validation.
+            // Use the rectangle to narrow the provider search, then check the actual borough locally.
             String body = client.get(GeoapifyClient.Operation.AUTOCOMPLETE, Map.of(
                     "text", query, "limit", Integer.toString(LIMIT), "lang", "en",
                     "filter", "rect:-74.05,40.68,-73.90,40.89"));
@@ -62,8 +62,12 @@ class AutocompleteController {
             String address = row.path("formatted").stringValue().strip();
             double lat = row.path("lat").doubleValue();
             double lon = row.path("lon").doubleValue();
-            if (!address.isEmpty() && lat >= 40.68 && lat <= 40.89 && lon >= -74.05 && lon <= -73.90) {
-                matches.add(new Suggestion(address, lat, lon));
+            if (!address.isEmpty() && Manhattan.covers(lat, lon)) {
+                double latitude = Math.round(lat * 1_000_000) / 1_000_000.0;
+                double longitude = Math.round(lon * 1_000_000) / 1_000_000.0;
+                if (Manhattan.covers(latitude, longitude)) {
+                    matches.add(new Suggestion(address, latitude, longitude));
+                }
             }
             if (matches.size() == LIMIT) break;
         }

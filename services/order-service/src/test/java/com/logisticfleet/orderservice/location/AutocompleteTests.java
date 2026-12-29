@@ -64,7 +64,9 @@ class AutocompleteTests {
                 .thenReturn("""
                         {"results":[{},{"formatted":"Bad","lat":"40.75","lon":-73.98},
                         {"formatted":"Outside","lat":41,"lon":-73.98},
-                        {"formatted":" 350 Fifth ","lat":40.75,"lon":-73.98,"extra":"hidden"},
+                        {"formatted":"Queens","lat":40.7447,"lon":-73.9485},
+                        {"formatted":"Hudson","lat":40.75,"lon":-74.015},
+                        {"formatted":" 350 Fifth ","lat":40.75000012,"lon":-73.9800002,"extra":"hidden"},
                         {"formatted":"350 Fifth","lat":40.75,"lon":-73.98}]}
                         """);
         mvc.perform(get(PATH).param("text", " 350 Fifth ").header("Authorization", bearer("CUSTOMER")))
