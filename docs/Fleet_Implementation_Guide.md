@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 7.9. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 8.1. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1073,11 +1073,26 @@ From frontend with Node 24 and Chrome installed, leave FLEET_TEST_EMAIL and FLEE
 
 Clean Windows runs on Node 24 and 25 passed 19 unit tests, the build and all seven Chrome suites covering signup and login, routing, profiles, search, delivery sheet, admin and driver selection. The existing React Router directive warning remains. Authentication checks at 320, 390, 750, 751 and 1280px include layout, overflow, validation, sign-out, rejected credentials and successful retry. The map sits above the form through 750px and beside it from 751px. These checks use simulated API responses and browser viewports. No physical device test.
 
-Workflow YAML parsed locally. Owner to run root Maven clean verify and confirm both workflows on the pushed commit. Hosted Ubuntu execution remains pending.
+Workflow YAML parsed locally. Owner confirmed root clean verify passed and pushed 7330c21. Frontend and Backend CI were processing at the last update.
+
+## Stage 8 Part 1 — Geoapify backend configuration
+
+Order Service owns the internal GeoapifyClient. It uses Java 21 HttpClient with a fixed HTTPS provider, disabled redirects and encoded query values. There is no startup probe, customer API or frontend change. Autocomplete follows in 8.2. The client returns raw successful response bodies for later parsing. Empty bodies, provider errors and transport failures produce a generic unavailable error without attaching the provider URL or response. Avoid logging request URLs because they contain credentials and addresses.
+
+For future live calls set GEOAPIFY_API_KEY only in the Order Service process environment (IntelliJ Map - Order) and restart it. Never commit the key or set a VITE variable. The example file documents settings and does not load them into IntelliJ automatically. GEOAPIFY_CONNECT_TIMEOUT_MS defaults to 1500 and GEOAPIFY_REQUEST_TIMEOUT_MS to 3000. Both accept whole milliseconds from 1 to 30000. Missing or blank keys and invalid timeouts disable lookups locally. A rejected key is detected only on a request.
+
+Use only the [free plan](https://www.geoapify.com/pricing/). Check limits before live use, apply request controls in 8.2 and include provider and data attribution in the booking UI. No paid fallback. See [Geoapify request documentation](https://apidocs.geoapify.com/docs/geocoding/address-autocomplete/).
+
+Run from the repository root with Java 21 and the existing test database for the full module suite. The focused test only needs a loopback port.
+
+    mvn -pl services/order-service -am test -Dtest=GeoapifyClientTest -Dsurefire.failIfNoSpecifiedTests=false
+    mvn -pl services/order-service -am test
+
+Local offline Maven run with the key unset passed all 31 Order Service and 5 event-contract tests. The 14 Geoapify cases used a loopback server for request encoding, missing credentials, invalid timeouts, delayed or empty responses, redirect refusal, rejected keys, quota and provider failures. No live provider calls. Root clean verify and hosted workflows for 8.1 remain with the owner.
 
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 7.9 including frontend CI and responsive authentication tests. Some historical verification results remain outstanding. Wait for approval before 8.1. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 8.1 including Geoapify backend configuration. Some historical verification results remain outstanding. Wait for approval before 8.2. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 
