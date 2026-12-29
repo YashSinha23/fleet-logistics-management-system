@@ -1,5 +1,6 @@
 package com.logisticfleet.orderservice.location;
 
+import com.logisticfleet.orderservice.pricing.PricingProperties;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,8 @@ class RoutePreviewTests {
     private static volatile String requestUri;
     private static final AtomicInteger calls = new AtomicInteger();
     @Autowired MockMvc mvc;
+    @Autowired RoutePreviewController controller;
+    @Autowired PricingProperties rates;
     @MockitoBean JwtDecoder decoder;
 
     @DynamicPropertySource
@@ -135,6 +138,26 @@ class RoutePreviewTests {
     }
 
     @Test
+    void pricesOnlyTheValidatedRoadLegWithoutAnotherRouteRequest() throws Exception {
+        statusCode = 200;
+        body = OK;
+        var request = tools.jackson.databind.json.JsonMapper.builder().build()
+                .readValue(REQUEST, RoutePreviewController.Request.class);
+        int before = calls.get();
+        var route = controller.preview(request);
+        var charge = route.charge(new PricingProperties(500, 200));
+        assertEquals(182, charge.distanceFeeCents());
+        assertEquals(682L, charge.totalCents());
+        assertEquals(before + 1, calls.get());
+
+        statusCode = 400;
+        body = "{\"code\":\"NoRoute\"}";
+        var failure = assertThrows(RoutePreviewController.PreviewFailure.class,
+                () -> controller.preview(request).charge(rates));
+        assertEquals("NO_ROUTE", failure.getMessage());
+    }
+
+    @Test
     void localRouteWhenRequestedOtherwiseUseFixture() throws Exception {
         statusCode = 200;
         body = OK;
@@ -146,6 +169,10 @@ class RoutePreviewTests {
         var route = controller.preview(request);
         assertTrue(route.distanceMeters() > 0 && route.durationSeconds() > 0);
         assertTrue(route.geometry().coordinates().size() >= 3);
+        var charge = route.charge(rates);
+        assertEquals(rates.baseFeeCents(), charge.baseFeeCents());
+        assertEquals(rates.rateCentsPerMile(), charge.rateCentsPerMile());
+        System.out.printf("Road charge %d cents for %.1f meters%n", charge.totalCents(), route.distanceMeters());
         System.out.printf("Route check %s %.1f m %.1f s %d points%n", url, route.distanceMeters(),
                 route.durationSeconds(), route.geometry().coordinates().size());
     }

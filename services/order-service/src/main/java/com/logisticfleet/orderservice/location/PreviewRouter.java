@@ -2,6 +2,8 @@ package com.logisticfleet.orderservice.location;
 
 import com.logisticfleet.orderservice.location.RoutePreviewController.Point;
 import com.logisticfleet.orderservice.location.RoutePreviewController.PreviewFailure;
+import com.logisticfleet.orderservice.pricing.PricingProperties;
+import com.logisticfleet.orderservice.pricing.RoadCharge;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -14,7 +16,11 @@ import static org.springframework.http.HttpStatus.*;
 
 @Component
 class PreviewRouter {
-    record Preview(double distanceMeters, double durationSeconds, Geometry geometry) {}
+    record Preview(double distanceMeters, double durationSeconds, Geometry geometry) {
+        RoadCharge charge(PricingProperties rates) {
+            return RoadCharge.calculate(distanceMeters, rates);
+        }
+    }
     record Geometry(String type, JsonNode coordinates) {}
 
     private final RestClient http;

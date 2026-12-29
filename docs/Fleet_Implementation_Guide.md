@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 9.4. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 9.5. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1338,9 +1338,33 @@ Verification
 
 3. All 42 targeted tests passed locally, including 11 pricing cases for defaults, overrides and rejected values. For a manual negative check use ORDER_BASE_FEE_CENTS=0 in a temporary local run configuration. Expect a pricing binding failure. Remove the setting and confirm normal startup. Root clean verify and CI remain with the owner.
 
+### Stage 9 Part 5 — OSRM mileage calculation (R41–R44)
+
+The owner reported root Maven passed for 9.4 (9cc0e6b), with CI processing. Order Service can now derive a RoadCharge from a validated PreviewRouter.Preview using charge(rates). This internal calculation reuses the pickup-to-delivery driving distance. It requires no additional OSRM request and includes neither waypoint snap distances nor driver travel to pickup. Invalid routes cannot produce a fallback price.
+
+One international mile equals 1609.344 meters. BigDecimal multiplies the original meter value by the configured cents per mile before dividing by 1609.344. It rounds the result once to whole cents using HALF_UP for ties. Adding the integer base fee is equivalent to rounding the full total once. The breakdown retains meters, both configured rates and the distance fee. A checked integer conversion protects the distance fee column and a long total matches the V6 schema.
+
+There is no pricing change to the preview response or booking flow in Part 5. The quote validation API follows in Part 7. The calculation does not write a quote, issue a payment or change existing orders.
+
+Verification
+
+1. Run the isolated arithmetic tests from the repository root.
+
+       mvn -pl services/order-service -am "-Dtest=RoadChargeTests" "-Dsurefire.failIfNoSpecifiedTests=false" test
+
+2. With local PostgreSQL available, run the regression checks. These use local routing fixtures by default.
+
+       mvn -pl services/order-service -am "-Dtest=RoadChargeTests,RoutePreviewTests,PricingPropertiesTests,OrderServiceApplicationTests,DeliverySchemaTests,OrderApiIntegrationTests,OrderRepositoryTests,OrderCreationServiceTests" "-Dsurefire.failIfNoSpecifiedTests=false" test
+
+3. With local OSRM on port 5000, verify a real route.
+
+       mvn -pl services/order-service -am "-Dtest=RoutePreviewTests#localRouteWhenRequestedOtherwiseUseFixture" "-Dfleet.liveOsrm=true" "-Dsurefire.failIfNoSpecifiedTests=false" test
+
+All 66 targeted tests passed, including 15 arithmetic cases and nine routing cases. The additional live check returned 1467.9 m and 183.7 s with 56 geometry points. At the default rates the distance fee was $1.82 and the total was $6.82. Road data changes may alter this example. Root clean verify and CI remain with the owner.
+
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 9.4 including pricing configuration. Some historical verification results remain outstanding. Await approval for 9.5. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Implemented through Stage 9.5 including OSRM mileage calculation. Some historical verification results remain outstanding. Await approval for 9.6. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 
