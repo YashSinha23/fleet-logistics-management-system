@@ -1,4 +1,4 @@
-import { locationFixture } from './booking-fixtures.mjs'
+import { locationFixture, quoteFor } from './booking-fixtures.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { fileURLToPath } from 'node:url'
@@ -22,6 +22,7 @@ async function run(width, height, reducedMotion) {
     const path = new URL(route.request().url()).pathname
     if (path.startsWith('/tile/')) return route.fulfill({ body: Buffer.alloc(0) })
     if (!path.startsWith('/api/')) return route.fulfill({ path: dist + (path === '/' ? '/index.html' : path) })
+    if (path === '/api/v1/orders/quote') return route.fulfill({ json: quoteFor(route.request().postDataJSON(), 'Test Customer') })
     if (path.startsWith('/api/v1/orders/locations/')) return locationFixture(route)
     if (path.endsWith('/login')) return route.fulfill({ json: { accessToken: token } })
     if (path.endsWith('/me')) return route.fulfill({ json: { fullName: 'Test Customer', profileComplete: true } })
@@ -126,6 +127,26 @@ async function run(width, height, reducedMotion) {
   assert.equal(await pickupUnit.inputValue(), '4B')
   await swipe(55 + splitHeight + 12, -110)
   await check('details')
+  await click('Review delivery')
+  await page.getByText('6–17 min').waitFor()
+  await check('details')
+  const reviewBody = card.locator('div').filter({ has: page.getByText('Price breakdown') })
+  const scrollTop = () => reviewBody.first().evaluate(el => el.scrollTop)
+  await swipe(height - 180, -150)
+  await check('details')
+  assert.ok(await scrollTop() > 0)
+  await swipe(30, 110)
+  await check('split')
+  await swipe(140, 100)
+  await check('map')
+  await page.locator('[title="Pickup"]').tap()
+  await check('split')
+  await page.getByText('6–17 min').waitFor()
+  await swipe(55 + splitHeight + 12, -110)
+  await check('details')
+  await click('Back to details')
+  await check('details')
+  assert.equal(await pickupUnit.inputValue(), '4B')
   await click('Back to locations')
   await check('split')
   await page.getByRole('link', { name: 'My Orders', exact: true }).tap()

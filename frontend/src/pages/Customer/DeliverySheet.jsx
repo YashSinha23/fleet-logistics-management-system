@@ -9,7 +9,7 @@ export default function DeliverySheet({ step, heading, children, footer, pins, b
   useLayoutEffect(() => {
     if (!step) return
     body.current.scrollTop = 0
-    if (matchMedia('(max-width: 750px)').matches) setView(step === 'details' ? 'stats' : 'split')
+    if (matchMedia('(max-width: 750px)').matches) setView(step === 'locations' ? 'split' : 'stats')
   }, [step, body, setView])
   const restore = useCallback(() => setView('split'), [setView])
   const expanded = view === 'stats'

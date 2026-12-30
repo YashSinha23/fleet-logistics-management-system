@@ -19,3 +19,14 @@ export function locationFixture(route) {
   if (path.endsWith('/route-preview')) return route.fulfill({ json: previewFor(request.postDataJSON()) })
   return route.fulfill({ status: 404 })
 }
+
+export function quoteFor(request, senderFullName = 'Test Customer') {
+  const { pickup, delivery, recipient } = request
+  return {
+    pickup, delivery, senderFullName,
+    recipient: { ...recipient, fullName: recipient.type === 'SELF' ? senderFullName : recipient.fullName },
+    distanceMeters: 1467.9, durationSeconds: 183.7,
+    pricing: { currency: 'USD', baseFeeCents: 500, rateCentsPerMile: 200, distanceFeeCents: 182, totalCents: 682 },
+    eta: { minimumSeconds: 334, maximumSeconds: 964 },
+  }
+}

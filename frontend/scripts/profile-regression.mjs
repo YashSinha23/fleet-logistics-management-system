@@ -1,4 +1,4 @@
-import { locationFixture } from './booking-fixtures.mjs'
+import { locationFixture, quoteFor } from './booking-fixtures.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
@@ -31,6 +31,7 @@ async function check(width) {
     const path = new URL(req.url()).pathname
     if (path.endsWith('/login')) return route.fulfill({ json: { accessToken: token } })
     if (req.headers().authorization !== 'Bearer ' + token) return route.fulfill({ status: 401 })
+    if (path === '/api/v1/orders/quote') return route.fulfill({ json: quoteFor(route.request().postDataJSON(), profile.fullName) })
     if (path.startsWith('/api/v1/orders/locations/')) return locationFixture(route)
     if (path.endsWith('/auth/me')) {
       if (req.method() === 'PATCH') {
@@ -116,6 +117,7 @@ async function check(width) {
   await fits()
   await link('Book Delivery')
   if (!live) {
+    await button('Review delivery').click()
     await book.click()
     await dialog.waitFor()
     await name.fill('Jordan Lee')
@@ -123,6 +125,7 @@ async function check(width) {
     await dialog.waitFor({ state: 'hidden' })
     assert.equal(bookings.length, 1)
   }
+  await button('Review delivery').click()
   await book.click()
   await page.waitForURL('**/orders/*')
   if (!live) assert.deepEqual(bookings[0], bookings[1])

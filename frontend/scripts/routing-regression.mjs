@@ -1,4 +1,5 @@
-import { locationFixture } from './booking-fixtures.mjs'
+import { checkHeader } from './check-header.mjs'
+import { locationFixture, quoteFor } from './booking-fixtures.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
@@ -24,6 +25,7 @@ async function check(width) {
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname
     calls.push(path)
+    if (path === '/api/v1/orders/quote') return route.fulfill({ json: quoteFor(route.request().postDataJSON(), 'María Rivera') })
     if (path.startsWith('/api/v1/orders/locations/')) return locationFixture(route)
     if (path.endsWith('/login')) {
       const claims = Buffer.from(JSON.stringify({ role, exp })).toString('base64url')
@@ -93,12 +95,14 @@ async function check(width) {
   }
   await click('Shuffle')
   await click('Continue')
+  await click('Review delivery')
   await click('Book delivery')
   await at('/orders/one')
   await link('My Orders')
   assert.equal(await nav.locator('[aria-current]').innerText(), 'My Orders')
   const card = page.locator('a[href="/orders/one"]')
   await card.waitFor()
+  await checkHeader(page)
   assert.equal(await card.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(232, 210, 181)')
   assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollbarWidth), 'none')
   await click('Older')

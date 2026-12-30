@@ -4,6 +4,12 @@
   min-height: 100dvh;
   padding-bottom: var(--bottom);
 }
+.shell { padding-top: var(--bar); }
+.shell > .header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 1100;
+}
 .header, .brand, .nav, .nav a, .pager, .summary {
   display: flex;
   align-items: center;
@@ -117,6 +123,8 @@
   .nav a[aria-current]::after { top: 0; width: 36px; }
   .nav svg { display: block; width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linejoin: round; }
   .shell:has(.split) { height: 100dvh; overflow: hidden; }
+  .shell:has(.split[data-view='details']) .header { background: transparent; pointer-events: none; }
+  .shell:has(.split[data-view='details']) .nav { pointer-events: auto; }
   .shell:has(.split[data-view='map']) .header,
   .shell:has(.split[data-view='details']) :is(.avatar, .brand) { visibility: hidden; }
   .split {
@@ -220,4 +228,19 @@
   .split[data-booking] .sheetBody { flex: 1; padding-block: 4px; }
   .split[data-booking] .sheetTop { padding-bottom: 6px; }
   .split[data-booking] .sheetTop h1 { font-size: clamp(19px, 5.6vw, 22px); }
+}
+
+/* Keep the map split unchanged when the viewport is short. */
+@media (max-width: 750px) and (max-height: 560px) {
+  .split[data-booking][data-view='split'] .sheetTop {
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    gap: 6px;
+  }
+  .split[data-booking][data-view='split'] .handle { width: auto; padding: 14px 6px; }
+  .split[data-booking][data-view='split'] .handle::after { width: 26px; }
+}
+@media (min-width: 751px) and (max-height: 650px) {
+  .split[data-booking] > aside { padding-block: 12px; }
 }

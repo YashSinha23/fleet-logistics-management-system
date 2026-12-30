@@ -67,6 +67,13 @@ async function run(width) {
   await page.getByLabel('Manhattan fleet map').waitFor()
   assert.equal(await page.locator('aside li').count(), 100)
   if (width > 750) {
+    await page.setViewportSize({ width, height: 520 })
+    await page.evaluate(() => window.scrollTo(0, 220))
+    assert.ok(await page.evaluate(() => scrollY > 0))
+    assert.equal((await page.locator('main > header').boundingBox()).y, 0)
+    assert.ok((await page.getByText('FLEET OVERVIEW').boundingBox()).y >= 68)
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await page.setViewportSize({ width, height: 910 })
     const drivers = page.getByLabel('Fleet drivers')
     assert.ok(await drivers.evaluate(list => {
       list.scrollTop = 100

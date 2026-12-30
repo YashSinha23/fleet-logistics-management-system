@@ -140,3 +140,12 @@
 @media (prefers-reduced-motion: reduce) {
   .dashboard, .dashboard > aside, .dashboard > section { transition: none !important; }
 }
+
+@media (min-width: 751px) {
+  .top {
+    position: sticky;
+    top: 68px;
+    z-index: 1;
+    background: var(--color-sage);
+  }
+}

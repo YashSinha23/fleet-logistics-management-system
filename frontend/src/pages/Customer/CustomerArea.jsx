@@ -1,3 +1,4 @@
+import { useSubmission } from '../../features/booking/useSubmission'
 import React, { useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
 import { initials, useProfile } from '../../features/profile/useProfile'
@@ -18,6 +19,7 @@ export default function CustomerArea({ token, logout }) {
   const [draft, setDraft] = useState({})
   const account = useProfile(token)
   const { pathname, search } = useLocation()
+  const submission = useSubmission(token, draft, setDraft, pathname)
   useEffect(() => { window.scrollTo(0, 0) }, [pathname, search])
 
   return (
@@ -36,7 +38,7 @@ export default function CustomerArea({ token, logout }) {
       </header>
       <Routes>
         <Route path="/home" element={<Navigate to="/book" replace />} />
-        <Route path="/book" element={<BookDelivery draft={draft} setDraft={setDraft} token={token} account={account} />} />
+        <Route path="/book" element={<BookDelivery submission={submission} draft={draft} setDraft={setDraft} token={token} account={account} />} />
         <Route path="/orders" element={<MyOrders token={token} />} />
         <Route path="/orders/:orderId" element={<CustomerDashboard token={token} />} />
         <Route path="/account" element={<Account account={account} logout={logout} />} />

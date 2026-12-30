@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import api from '../../services/apiClient'
 import { confirmed, requestPreview, sameLocation } from './usePreview'
 
-// Keep the last confirmed draft untouched until both the address and the route are usable.
-export function usePinMove(token, draft, commit, acceptRoute, disabled) {
+// Keep the last confirmed draft untouched until the replacement is fully validated.
+export function usePinMove(token, draft, commit, disabled) {
   const pending = useRef(null)
   const [moving, setMoving] = useState(false)
   const [notice, setNotice] = useState('')
@@ -25,7 +25,7 @@ export function usePinMove(token, draft, commit, acceptRoute, disabled) {
     setNotice(key === 'pickup' ? 'Moving pickup…' : 'Moving drop-off…')
 
     return async point => {
-      let routing = false
+      let unavailable = 'Address lookup unavailable.'
       try {
         if (!point || signal.aborted) return false
         setNotice('Finding the address…')
@@ -41,16 +41,16 @@ export function usePinMove(token, draft, commit, acceptRoute, disabled) {
             setNotice('Choose a different stop. Pin restored.')
             return false
           }
-          routing = true
+          unavailable = 'Route unavailable.'
           setNotice('Checking the route…')
           route = await requestPreview(token, next, signal)
           if (signal.aborted) return false
         }
-        if (!commit(next)) {
+        unavailable = 'Quote unavailable.'
+        if (!await commit(next, route, signal)) {
           setNotice('')
           return false
         }
-        if (route) acceptRoute(next, route)
         setNotice('')
         return true
       } catch (err) {
@@ -59,7 +59,7 @@ export function usePinMove(token, draft, commit, acceptRoute, disabled) {
           : err.code === 404 ? 'No address found here.'
           : err.code === 429 ? 'Wait a moment before moving another pin.'
           : err.code === 422 ? 'Try a location closer to a road.'
-          : routing ? 'Route unavailable.' : 'Address lookup unavailable.'
+          : unavailable
         setNotice(reason + ' Pin restored.')
         return false
       } finally {

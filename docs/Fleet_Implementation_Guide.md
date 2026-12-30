@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 9.8A. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 9.8D. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1432,7 +1432,7 @@ The targeted run passed 12 Gateway and 94 Order Service tests. A separately adde
 
 Part 7 is committed as 4071316. The approved Review UI subdivisions are A (progression and delivery details), B (quote and review), C (synchronization and submission) and D (responsive refinement and regression). Together they count as one roadmap part. Keep all changes local through 8D.
 
-On /book the map stays mounted. Locations shows road miles and drive time. Continue checks the customer profile and opens Details. A missing name uses the existing profile prompt. Details shows the read-only sender, Myself or Someone else, optional units and instructions for each stop. The in-memory customer draft retains the step and inputs across Account and My Orders. Only location changes invalidate the route. Swap moves notes with their address. A different confirmed address requires confirmation before discarding populated notes. The existing Book delivery button on Details still creates a real order. Part B adds the Review step and quote retrieval.
+On /book the map stays mounted. Locations shows road miles and drive time. Continue checks the customer profile and opens Details. A missing name uses the existing profile prompt. Details shows the read-only sender, Myself or Someone else, optional units and instructions for each stop. The in-memory customer draft retains the step and inputs across Account and My Orders. Only location changes invalidate the route. Swap moves notes with their address. A different confirmed address requires confirmation before discarding populated notes. Part B moves Book delivery to Review and adds quote retrieval.
 
 On mobile Continue expands Details, Back restores split and the booking step is independent of sheet position. Only the handle and heading resize the sheet by dragging. Fields and the scrollable body retain native scrolling. The footer is excluded from resize gestures. A short split view may require scrolling for the route summary.
 
@@ -1445,9 +1445,48 @@ Verification from frontend
 
 Build and 23 unit tests passed. All nine Chrome suites passed. After short-screen spacing adjustments booking passed again at 320, 390, 430, 750, 751, 768, 1280 and 1440 px and mobile sheet gestures at 320 and 390 px. Screenshots inspected at 320, 390 and 1280 px. API fixtures and emulated touch only. No physical keyboard, device or live booking test. The existing React Router directive warning persists.
 
+### Stage 9 Part 8B — Quote and review
+
+S9P8A is recorded at 2355684. The existing /book map and sheet now host Locations, Details and Review. Review delivery sends the normalized draft to POST /api/v1/orders/quote. The form remains visible during loading. Invalid, failed or mismatched responses cannot enable booking. Retry preserves the customer’s entries. The existing profile prompt handles PROFILE_INCOMPLETE.
+
+Review shows the verified sender and resolved recipient, stops, optional notes, miles, the estimated delivery window rounded upward to minutes, and the USD fee breakdown returned by Order Service. Edit locations and Edit delivery details return to the corresponding step. The Book delivery action submits the reviewed request to the existing order endpoint and opens tracking. A quote is not a price lock or payment.
+
+On mobile the Review step initially expands. The existing header, handle, scrollable body, map and fixed action remain in place. Sheet gestures do not change the booking step. Location changes invalidate the displayed quote. Returning to Review requests a fresh quote. No backend, migration or dependency changes.
+
+Verification
+
+1. From frontend run npm test, npm run build and npm run test:browser in sequence. Avoid rebuilding during a browser run because Vite replaces dist. For focused checks run node scripts/booking-regression.mjs, node scripts/pin-regression.mjs and node scripts/delivery-sheet-regression.mjs after building.
+2. For a live check, run PostgreSQL, OSRM, Auth, Gateway and Map - Order with S9P7. Run npm run dev, sign in, Shuffle and Continue. Try Myself and Someone else with a unit and instructions. Select Review delivery. Compare the price, ETA and names to the quote response. Check My Orders remains unchanged.
+3. Edit both steps, return to Review and verify the updated inputs. Block the quote endpoint in browser developer tools, check Retry quote and the retained fields, then unblock it and retry. No booking action should be available until a quote succeeds.
+4. On mobile scroll the review body, collapse using the header, enter full map, move a pin, tap a marker and restore the expanded sheet. Check that the header, footer and navigation behave as before. Book delivery creates an actual demo order. Start the usual tracking and assignment services if intentionally testing that path.
+
+The production build, 27 unit tests and all nine Chrome suites passed across separate runs. Booking covered 320, 390, 430, 750, 751, 768, 1280 and 1440 px. Reviewed screenshots at 320, 390 and 1280 px. Chrome used simulated API responses and emulated touch. No live signed-in booking or physical phone check. The existing React Router directive warning persists.
+
+### Stage 9 Part 8C — Quote synchronization and submission
+
+Review uses the normalized request paired with its validated quote. Editing details while a quote is pending cancels that request. Only the current draft and retry attempt can enable booking. During a Review pin drag, BookDelivery stages the replacement address, route, reconciled notes and quote together. A failed lookup, route or quote restores the previous pin and keeps the reviewed draft available.
+
+CustomerArea owns useSubmission so leaving /book and returning cannot start a second POST while the first is pending. A confirmed order ID clears the matching draft and opens tracking if the customer is still on /book. An uncertain response preserves the draft. Check My Orders before retrying. This guard covers the mounted customer session only. Server idempotency is separate Stage 10 work.
+
+Login, registration and My Orders reserve space for a fixed header. Map sheets retain their own header and navigation rules. Run npm run build, npm test and npm run test:browser from frontend. See the handoff for manual checks.
+
+### Navigation and admin dashboard follow-up
+
+Keep the Fleet header fixed during normal page scrolling across authentication, admin and customer pages. The desktop Fleet Overview and Sign out row stays under it. Mobile full-map and expanded sheets retain their existing navigation behavior. Verify desktop scrolling with the admin regression at a short viewport height.
+
+Admin activity counts include every active fleet assignment regardless of GPS age. A stale position appears gray at its last known coordinates. Filter by Assigned and Stale GPS to inspect these drivers. During local verification, three old assignments still matched assigned orders and two lacked corresponding orders. No records were modified. Investigate order and assignment reconciliation before any cleanup.
+
+### Stage 9 Part 8D — Responsive review and regression testing
+
+The Review footer repeats the server total beside Book delivery and associates it with the button for screen readers. The full breakdown stays in the scrolling body. The footer hides the previous amount while a pin is moving. A failed move brings back the original total. The quote and order contracts are unchanged.
+
+On narrow screens, sender and recipient names sit under their labels. Long notes wrap within the route card. In split view at heights up to 560px on mobile, the handle sits beside the title and the progress row hides until expansion. Short desktop views use tighter heading and panel spacing. The shared map gestures and the 50/50 split are unchanged.
+
+The booking regression checks the footer against the navigation boundary and scrolls a 500-character note. It also resizes from 390px portrait to 667x375, then 844x390 and back. The delivery sheet, pin and admin suites cover touch gestures and reduced motion.
+
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Stage 9.8A is implemented locally. Stage 9.8 is in progress. Some historical verification results remain outstanding. Next is 9.8B after approval. Push after 9.8D. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Stage 9.8 is implemented locally through 8D. Root Maven and CI are pending. Some historical verification results remain outstanding. Next is 9.9 after approval. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 

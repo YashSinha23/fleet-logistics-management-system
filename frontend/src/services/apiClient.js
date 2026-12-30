@@ -20,7 +20,7 @@ export default async function api(path, token, body, signal, method = body ? 'PO
     if (res.status === 401 && token && !signal?.aborted) {
       for (const listener of unauthorized) listener(token)
     }
-    if (path === 'orders' && method === 'POST' && res.status === 409) {
+    if ((path === 'orders' || path === 'orders/quote') && method === 'POST' && res.status === 409) {
       const problem = await res.json().catch(() => null)
       if (problem?.code === 'PROFILE_INCOMPLETE') {
         throw Object.assign(Error('Add your full name before booking.'), {

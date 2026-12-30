@@ -2,7 +2,7 @@
 
 **Roadmap approved 2026-12-28**
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Stage 9.8A is implemented locally. Stage 9.8 is in progress. Some historical verification results remain outstanding. Next is 9.8B after approval. Push after 9.8D. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Stage 9.8 is implemented locally through 8D. Root Maven and CI are pending. Some historical verification results remain outstanding. Next is 9.9 after approval. Ask before editing frontend files.
 
 **Counting progress.** 81 numbered parts implemented through 9.7, including the 7.7A refinement. The remaining 41 MVP parts, 40 AI parts and 26 Portfolio V1 parts bring the total to 188 through Stage 20. Counts describe scope, not test sign-off or estimated effort.
 
@@ -881,7 +881,7 @@ The targeted run passed 12 Gateway and 94 Order Service tests. A separately adde
 
 Part 7 is committed as 4071316. The approved Review UI subdivisions are A (progression and delivery details), B (quote and review), C (synchronization and submission) and D (responsive refinement and regression). Together they count as one roadmap part. Keep all changes local through 8D.
 
-On /book the map stays mounted. Locations shows road miles and drive time. Continue checks the customer profile and opens Details. A missing name uses the existing profile prompt. Details shows the read-only sender, Myself or Someone else, optional units and instructions for each stop. The in-memory customer draft retains the step and inputs across Account and My Orders. Only location changes invalidate the route. Swap moves notes with their address. A different confirmed address requires confirmation before discarding populated notes. The existing Book delivery button on Details still creates a real order. Part B adds the Review step and quote retrieval.
+On /book the map stays mounted. Locations shows road miles and drive time. Continue checks the customer profile and opens Details. A missing name uses the existing profile prompt. Details shows the read-only sender, Myself or Someone else, optional units and instructions for each stop. The in-memory customer draft retains the step and inputs across Account and My Orders. Only location changes invalidate the route. Swap moves notes with their address. A different confirmed address requires confirmation before discarding populated notes. Part B moves Book delivery to Review and adds quote retrieval.
 
 On mobile Continue expands Details, Back restores split and the booking step is independent of sheet position. Only the handle and heading resize the sheet by dragging. Fields and the scrollable body retain native scrolling. The footer is excluded from resize gestures. A short split view may require scrolling for the route summary.
 
@@ -894,9 +894,53 @@ Verification from frontend
 
 Build and 23 unit tests passed. All nine Chrome suites passed. After short-screen spacing adjustments booking passed again at 320, 390, 430, 750, 751, 768, 1280 and 1440 px and mobile sheet gestures at 320 and 390 px. Screenshots inspected at 320, 390 and 1280 px. API fixtures and emulated touch only. No physical keyboard, device or live booking test. The existing React Router directive warning persists.
 
+### Stage 9 Part 8B — Quote and review
+
+S9P8A is recorded at 2355684. The existing /book map and sheet now host Locations, Details and Review. Review delivery sends the normalized draft to POST /api/v1/orders/quote. The form remains visible during loading. Invalid, failed or mismatched responses cannot enable booking. Retry preserves the customer’s entries. The existing profile prompt handles PROFILE_INCOMPLETE.
+
+Review shows the verified sender and resolved recipient, stops, optional notes, miles, the estimated delivery window rounded upward to minutes, and the USD fee breakdown returned by Order Service. Edit locations and Edit delivery details return to the corresponding step. The Book delivery action submits the reviewed request to the existing order endpoint and opens tracking. A quote is not a price lock or payment.
+
+On mobile the Review step initially expands. The existing header, handle, scrollable body, map and fixed action remain in place. Sheet gestures do not change the booking step. Location changes invalidate the displayed quote. Returning to Review requests a fresh quote. No backend, migration or dependency changes.
+
+Verification
+
+1. From frontend run npm test, npm run build and npm run test:browser in sequence. Avoid rebuilding during a browser run because Vite replaces dist. For focused checks run node scripts/booking-regression.mjs, node scripts/pin-regression.mjs and node scripts/delivery-sheet-regression.mjs after building.
+2. For a live check, run PostgreSQL, OSRM, Auth, Gateway and Map - Order with S9P7. Run npm run dev, sign in, Shuffle and Continue. Try Myself and Someone else with a unit and instructions. Select Review delivery. Compare the price, ETA and names to the quote response. Check My Orders remains unchanged.
+3. Edit both steps, return to Review and verify the updated inputs. Block the quote endpoint in browser developer tools, check Retry quote and the retained fields, then unblock it and retry. No booking action should be available until a quote succeeds.
+4. On mobile scroll the review body, collapse using the header, enter full map, move a pin, tap a marker and restore the expanded sheet. Check that the header, footer and navigation behave as before. Book delivery creates an actual demo order. Start the usual tracking and assignment services if intentionally testing that path.
+
+The production build, 27 unit tests and all nine Chrome suites passed across separate runs. Booking covered 320, 390, 430, 750, 751, 768, 1280 and 1440 px. Reviewed screenshots at 320, 390 and 1280 px. Chrome used simulated API responses and emulated touch. No live signed-in booking or physical phone check. The existing React Router directive warning persists.
+
+### Stage 9 Part 8C — Quote synchronization and submission
+
+No backend or dependency changes. Verify with the following steps.
+
+1. From frontend run npm run build, npm test and npm run test:browser with Chrome installed. Browser suites use mocked APIs.
+2. On mobile, swipe on the form below the Login map and through a long My Orders list. The page scrolls while Fleet stays at the top. Check the bottom navigation on My Orders.
+3. Choose two stops, enter recipient and stop notes, then review. Edit while a quote is loading and request another review. Only the latest details should appear.
+4. Drag a pin on Review. Verify the address, route, fee and ETA update together. Simulate a failed quote in the pin regression and verify rollback.
+5. Delay the order POST, visit My Orders and return. Booking stays disabled until the request settles. Check that failure preserves entries and success opens tracking and clears the draft. Check My Orders before retrying an uncertain submission.
+6. Swipe the map to full screen and back, tap a marker, resize with the sheet header and scroll the body independently. Repeat on admin and tracking views.
+
+### Navigation and admin dashboard follow-up
+
+Keep the Fleet header fixed during normal page scrolling across authentication, admin and customer pages. The desktop Fleet Overview and Sign out row stays under it. Mobile full-map and expanded sheets retain their existing navigation behavior. Verify desktop scrolling with the admin regression at a short viewport height.
+
+Admin activity counts include every active fleet assignment regardless of GPS age. A stale position appears gray at its last known coordinates. Filter by Assigned and Stale GPS to inspect these drivers. During local verification, three old assignments still matched assigned orders and two lacked corresponding orders. No records were modified. Investigate order and assignment reconciliation before any cleanup.
+
+### Stage 9 Part 8D — Responsive review and regression testing
+
+Part 8 is implemented locally through 8D. Include the pending 8B and 8C files in the same review. The user owns root Maven verification, commit, push and GitHub CI.
+
+1. In frontend run npm run build, npm test and npm run test:browser. The browser tests use Chrome with mocked services.
+2. Open /book, choose stops, select Someone else, enter a name and a long delivery note, then review. Scroll to the price breakdown. The fixed amount must match the total and stay clear of navigation.
+3. Restore split view, rotate to landscape and return to portrait. Check the note, action and quote remain available without horizontal scrolling. Expand the sheet to see the full step navigation.
+4. Swipe the header and map, scroll the body, tap markers and drag a pin. Verify the amount disappears during recalculation and reflects the accepted quote afterward. Check admin and tracking gestures as in 8C.
+5. Retry after a failed quote, book once and verify the tracking page opens. Return to Book Delivery to check the cleared draft.
+
 ## 9. Exact resume point
 
-**Next — await approval for 9.8B, quotation and review UI. Push after 9.8D. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+**Next — await approval for 9.9, recording estimate and outcome data. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
 
 ### Stage 6 Part 10 — Burst verification
 
@@ -1629,4 +1673,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed Maven with CI processing. Part 5 passed local checks. Part 6 passed Maven with CI processing. Part 7 passed Maven with CI processing. Part 8 passed local checks. All eight Stage 6A parts are implemented. Stage 7 is 9/9 implemented with 7.9 CI processing at last report. Stage 8 is 10/10 implemented. Stage 9 has seven complete parts and 8A implemented within Part 8. Stages 10–32 are planned.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed Maven with CI processing. Part 5 passed local checks. Part 6 passed Maven with CI processing. Part 7 passed Maven with CI processing. Part 8 passed local checks. All eight Stage 6A parts are implemented. Stage 7 is 9/9 implemented with 7.9 CI processing at last report. Stage 8 is 10/10 implemented. Stage 9 has 8/10 parts implemented locally. Stages 10–32 are planned.

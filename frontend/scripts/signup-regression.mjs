@@ -1,3 +1,4 @@
+import { checkHeader } from './check-header.mjs'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
@@ -44,6 +45,7 @@ try {
     const fill = (name, value) => page.fill('[name=' + name + ']', value)
     assert.equal(await page.locator('[name=fullName]').count(), 0)
     await fits()
+    await checkHeader(page)
     await click('Create a customer account')
     await fits()
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
