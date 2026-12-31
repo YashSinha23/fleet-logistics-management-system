@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 9.10A. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the application through Stage 9.10A and S14P0.7 evaluation preparation. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1547,7 +1547,7 @@ Verification
 
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Stage 9.10 was committed as 750924f. Stage 9.10A is implemented locally. Root Maven and CI are pending. Some historical verification results remain outstanding. Next is 10.1 after approval. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Stage 9.10A is committed as ec1301d. Under R159 the current phase is policy AI. S14P0.7 is prepared locally. Next is the S14P0.8 owner review. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 
@@ -1641,11 +1641,17 @@ Each numbered list gives the parts of that stage in order. For example, the thir
 5. Alerts API
 6. Orders page
 7. Alerts page
-8. Approved customer policies and FAQs
+8. Refresh the customer policies and FAQs prepared in S14P0 for the completed MVP
 9. Complete local Compose setup
 10. MVP monitoring and clean demo
 
 ### Stage 14 — AI infrastructure
+
+**Part 0 (preparation under R159).** Start after 9.10A. Parts 0.1-0.5 cover RAG basics, policy boundaries, folders, metadata and section design. Part 0.6 supplies [ten customer guides](../knowledge-base/README.md) with 41 independently citable H2 sections. The README lists eligible sources and stays outside retrieval. The documents cover simulated deliveries through Stage 9.10A. Check pricing against deployed settings before import.
+
+Part 0.7 prepared a [20-case JSON array](../evaluations/rag/golden-dataset.json) outside the ingestion scope (R129). It contains 15 answers, two partial answers, one abstention and two rejections. Ten cases are marked critical. Each source pairs a document ID with an H2. Cases with no expected sources test behavior and should be excluded from retrieval recall. For partial answers, cite the supported portion only.
+
+In 0.8 review each question against its cited sections before provider evaluation. Judge facts and prohibited claims by meaning, allow equivalent wording and flag alternative supporting passages for review. For calculated examples verify the arithmetic independently. Keep the test file out of ingestion and model prompts. Critical errors block release even if a case lacks a critical flag. R130 blocks incorrect prices, fabricated refund or cancellation terms and invented live facts. Retrieval and inference remain future work.
 
 1. Free provider and hardware evaluation
 2. Python FastAPI service

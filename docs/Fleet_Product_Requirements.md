@@ -7,7 +7,7 @@ Use this register for decisions, the [handoff](Logistics_Fleet_Management_System
 ## Release boundaries
 
 - **MVP through 13** — Book a custom delivery, track it, handle cancellation or completion, and review notices and history. Admins can inspect orders and alerts. Demonstrate from a clean local Compose environment.
-- **AI V1 through 16** — Start immediately after the MVP. Ground answers in approved policies. Keep operational data outside the assistant.
+- **AI V1 through 16** — Start after Stage 9.10A under R159. Ground answers in approved policies. Keep operational data outside the assistant.
 - **Portfolio V1 through 20** — Benchmark retrieval first. Measure the stack, exercise Redis, then demonstrate remotely for zero spend. The scheduled demo fallback still requires access control and a recording.
 - **After Portfolio V1** — Live AI tools, saved addresses, dispatcher operations, analytics, traffic pricing, ML, workflows, Kubernetes and final presentation.
 
@@ -17,7 +17,7 @@ Provider names, hardware sizing, sample traffic multipliers and specific Shuffle
 
 | ID | Stage | Decision status | Requirement |
 | --- | --- | --- | --- |
-| R01 | 14 | Locked | Finish the customer and admin MVP before starting AI. |
+| R01 | 14 | Superseded by R159 | Finish the customer and admin MVP before starting AI. |
 | R02 | 14–16 | Locked | RAG and pgvector are mandatory. |
 | R03 | 14 | Locked | Begin AI immediately after the Stage 13 acceptance test. |
 | R04 | 7 | Superseded by R76 | Temporary Home button only. |
@@ -232,7 +232,7 @@ Provider names, hardware sizing, sample traffic multipliers and specific Shuffle
 
 | ID | Stage | Decision status | Requirement |
 | --- | --- | --- | --- |
-| R146 | 13 | Locked | Gate AI on a complete customer journey, read-only admin orders and alerts, and a clean Compose demo. |
+| R146 | 13 | Superseded by R159 | Gate AI on a complete customer journey, read-only admin orders and alerts, and a clean Compose demo. |
 | R147 | 17–20 | Locked | Portfolio V1 includes advanced retrieval benchmarks, observability, Redis and zero-spend remote demonstration. Live order AI, ML and dispatcher work follow. |
 | R148 | 20 | Locked | If free hosting cannot fit the stack, accept a scheduled access-controlled self-hosted demo plus a recorded walkthrough. |
 | R149 | Docs | Locked | Maintain both existing guides and a single decision register. Wait for explicit implementation approval. |
@@ -255,3 +255,9 @@ Provider names, hardware sizing, sample traffic multipliers and specific Shuffle
 |---|---|---|---|
 | R157 | 8 | Locked | Use continuous muted sage grey #A5A79B across pages and navigation without navbar separation. Use warm beige #E8D2B5 sparingly and reserve deep burgundy #590907 for highlights. Supporting neutrals are ivory #FAF8F5, white #FFFFFF and charcoal #292824. This updates the visual identity in R151 while preserving navigation and dashboard behaviour. |
 | R158 | 8 | Locked | Use warm beige for My Orders cards and Account panels, including sign-out. Hide scrollbar indicators throughout Fleet while preserving native scrolling and keyboard access. |
+
+## Phase 2 sequencing
+
+| ID | Stage | Status | Requirement |
+|---|---|---|---|
+| R159 | 14-17 | Locked | Start policy AI after 9.10A. Prepare the Stage 13.8 customer knowledge base in S14P0 using implemented features only. Return to Stages 10-13 after this AI phase, refresh the policies and retain the clean Compose MVP acceptance checks. This replaces the sequencing gates in R01 and R146. |

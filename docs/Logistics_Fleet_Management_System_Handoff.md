@@ -2,7 +2,13 @@
 
 **Roadmap approved 2026-12-28**
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Stage 9.10 was committed as 750924f. Stage 9.10A is implemented locally. Root Maven and CI are pending. Some historical verification results remain outstanding. Next is 10.1 after approval. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Stage 9.10A is committed as ec1301d. Under R159 the current phase is policy AI. S14P0.7 is prepared locally. Next is the S14P0.8 owner review. Ask before editing frontend files.
+
+## S14P0.7 handoff
+
+The owner implements AI with step-by-step guidance unless explicitly delegating. The [customer corpus](../knowledge-base/README.md) covers current functionality only. Local checks found ten matching files, unique IDs, six required metadata fields per file, matching H1 titles and 41 nonempty H2 sections. Both worked prices match the Order Service defaults. No ingestion or model has run.
+
+The [golden dataset](../evaluations/rag/golden-dataset.json) has 20 unique questions. All 20 source references matched H2 headings across ten guides. Next, guide the owner through manual review (0.8), including alternative evidence, negative cases and critical flags. No model scores exist yet. Use the pending cancellation screen as a supported example and refunds as unsupported. Keep live order data out. Follow Stages 14-17, then resume 10-13 before 18. Part 0 is preparatory and does not add to the original numbered totals.
 
 **Counting progress.** 84 roadmap parts implemented through 9.10, including the 7.7A refinement. The 9.10A CI follow-up is included in Part 10. The remaining 38 MVP parts, 40 AI parts and 26 Portfolio V1 parts bring the total to 188 through Stage 20. Counts describe scope, not test sign-off or estimated effort.
 
@@ -175,15 +181,15 @@ Follow the [decision register](Fleet_Product_Requirements.md) and [numbered impl
 | **7. Customer identity and navigation** | After 6A and owner approval | [9 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Existing customers can sign in and must complete missing details before booking. Other roles still work. |
 | **8. Custom locations** | After 7 | [10 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Select or shuffle stops and drag either pin. Verify both addresses and route updates. Reject out-of-area stops. |
 | **9. Delivery details and quote** | After 8 | [10 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Five road miles cost USD 15. Exclude travel to pickup. Preserve the draft if routing fails. |
-| **10. Booking and simulated payment** | After 9 | [9 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Retry after a lost response produces one order and one simulated charge. Separate bookings remain independent. |
+| **10. Booking and simulated payment** | After 17 | [9 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Retry after a lost response produces one order and one simulated charge. Separate bookings remain independent. |
 | **11. Cancellation and exceptions** | After 10 | [10 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Race pickup against cancellation. Verify one outcome and correct driver and refund state. Exercise timeout and GPS loss. |
 | **12. Orders and notifications** | After 11 | [9 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Verify ownership across accounts and unread counts. Repeat delivery creates a draft. |
-| **13. Admin operations and MVP** | After 12 | [10 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | From clean Compose demonstrate the customer journey and read-only admin orders and alerts. Start AI only after this passes. |
-| **14. AI infrastructure** | After 13 | [10 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Test local and free hosted paths and deny non-customer access. Check embedding compatibility before switching providers. |
+| **13. Admin operations and MVP** | After 12 | [10 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | From clean Compose demonstrate the customer journey and read-only admin orders and alerts. Refresh the knowledge base for MVP changes. |
+| **14. AI infrastructure** | After 9.10A | [10 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Test local and free hosted paths and deny non-customer access. Check embedding compatibility before switching providers. |
 | **15. Knowledge retrieval** | After 14 | [10 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Repeat import without duplication. Replacing a policy removes obsolete text. Test keyword and semantic queries offline. |
 | **16. Ask Fleet V1** | After 15 | [10 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Block critical errors under R130. Clear chat on close and sign-out. Confirm FAQ access during provider outage. |
 | **17. Advanced retrieval** | After 16 | [10 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Compare keyword, vector, hybrid and reranked results on identical questions. Document limitations. |
-| **18. Observability and performance** | After 17 | [9 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Trace a booking across services. Record latency, errors and resource use before caching. |
+| **18. Observability and performance** | After 13 and 17 | [9 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Trace a booking across services. Record latency, errors and resource use before caching. |
 | **19. Redis and resilience** | After 18 | [8 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Repeat the baseline workload. Verify correctness when Redis is unavailable and report small or negative gains. |
 | **20. Portfolio V1** | After 19 | [9 parts](Fleet_Implementation_Guide.md#approved-implementation-plan) | Demonstrate remotely without spending. If needed use a scheduled access-controlled local demo plus a recorded walkthrough. |
 
@@ -1013,7 +1019,7 @@ Verification
 
 ## 9. Exact resume point
 
-**Next — await approval for 10.1, payment schema. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+**Next is S14P0.7. Guide the owner through the evaluation cases. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
 
 ### Stage 6 Part 10 — Burst verification
 
