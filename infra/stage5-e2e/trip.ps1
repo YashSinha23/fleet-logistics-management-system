@@ -51,6 +51,18 @@ if (-not $CheckGps -and -not $CheckRestart) {
 
 $pickup = @{ address = 'Midtown'; latitude = 40.758; longitude = -73.98 }
 $orderId = New-PendingOrder
+function Read-InitialEstimate {
+    Read-Database $orderDb @"
+SELECT concat_ws('|', quoted_at, distance_meters, drive_seconds, base_fee_cents,
+                 rate_cents_per_mile, distance_fee_cents, total_cents, eta_min_seconds, eta_max_seconds)
+FROM order_initial_quotes WHERE order_id='$orderId'
+  AND distance_fee_cents = round(distance_meters * rate_cents_per_mile / 1609.344)
+  AND eta_min_seconds = ceil(drive_seconds) + 150 AND eta_max_seconds = ceil(drive_seconds) + 780
+"@
+}
+$initialEstimate = Read-InitialEstimate
+Assert-Condition (![string]::IsNullOrWhiteSpace($initialEstimate)) 'Incorrect initial road charge or ETA.'
+
 $mapPath = "/api/v1/tracking/$orderId"
 if ($CheckRestart) {
     . (Join-Path $root 'infra/stage6-e2e/restart.ps1')
@@ -128,6 +140,17 @@ FROM synthetic_trip_summaries s JOIN synthetic_trip_features f USING(trip_id)
 JOIN synthetic_trip_outcomes o USING(trip_id) WHERE s.order_id='$orderId'
 "@
 Assert-Condition ($summary -like 'SIMULATED|*') 'Missing synthetic features or outcome.'
+$accepted = Read-Database tracking_db @"
+SELECT assignment_id, max(accepted_at) FILTER (WHERE milestone='PickupReached'),
+       max(accepted_at) FILTER (WHERE milestone='DeliveryReached')
+FROM trip_milestones WHERE order_id='$orderId' GROUP BY assignment_id
+"@
+$observed = Read-Database $orderDb @"
+SELECT assignment_id, pickup_accepted_at, delivery_accepted_at FROM order_eta_history
+WHERE order_id='$orderId' AND status='DELIVERED' AND observed_elapsed_seconds > 0
+"@
+Assert-Condition ($observed -eq $accepted -and $initialEstimate -eq (Read-InitialEstimate)) 'Estimate or accepted outcome changed during delivery and replay.'
+Write-Host 'PASS: initial price and ETA survived replay and the accepted milestones match Tracking.'
 $notices = Invoke-Api GET '/api/v1/inbox/notifications' 200
 Assert-Condition ($notices.Count -eq 2 -and $notices[0].orderId -eq $orderId -and
     $notices[1].orderId -eq $orderId -and ($notices.type -join ',') -eq 'PARCEL_DELIVERED,PARCEL_PICKED_UP') 'Unexpected customer inbox.'

@@ -539,6 +539,81 @@ class OrderApiIntegrationTests {
                 .param(owner).query(Long.class).single());
     }
 
+    // Use the real router, pricing, ETA, HTTP and PostgreSQL paths. Only OSRM and Auth are fixtures.
+    private java.util.concurrent.atomic.AtomicInteger changingRoute(String meters, String seconds) {
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        routing = auth.createContext("/route/v1/driving/", exchange -> {
+            try (exchange) {
+                boolean preview = calls.incrementAndGet() == 1;
+                respond(exchange, """
+                        {"code":"Ok","waypoints":[{"distance":0,"location":[-73.98,40.758]},
+                        {"distance":0,"location":[-73.9857,40.7484]}],
+                        "routes":[{"distance":%s,"duration":%s,"geometry":{"type":"LineString",
+                        "coordinates":[[-73.98,40.758],[-73.9857,40.7484]]}}]}
+                        """.formatted(preview ? "1609.344" : meters, preview ? "60" : seconds));
+            }
+        });
+        return calls;
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "1613.36735, 60,       200, 210, 840",
+            "1613.36736, 60.00001, 201, 211, 841",
+            "1613.36737, 60.99999, 201, 211, 841",
+            "804.672,    0.01,     100, 151, 781"
+    })
+    void bookingRecalculatesBothBoundsAndRoundsOnlyFinalCents(String meters, String seconds,
+                                                               int fee, int low, int high) throws Exception {
+        UUID owner = UUID.randomUUID();
+        String bearer = customerAuth("changed-route", owner);
+        quoteProfile(owner, true);
+        var calls = changingRoute(meters, seconds);
+        quote(bearer, DRAFT).andExpect(status().isOk())
+                .andExpect(jsonPath("$.pricing.totalCents").value(700))
+                .andExpect(jsonPath("$.eta.minimumSeconds").value(210))
+                .andExpect(jsonPath("$.eta.maximumSeconds").value(840));
+        mvc.perform(post("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, bearer)
+                .contentType("application/json").content(DRAFT)).andExpect(status().isCreated());
+        assertEquals(2, calls.get());
+        assertEquals(1L, jdbc.sql("""
+                SELECT count(*) FROM orders o
+                JOIN order_initial_quotes q ON q.order_id = o.id
+                JOIN order_delivery_details d ON d.order_id = o.id
+                JOIN order_outbox e ON e.order_id = o.id
+                WHERE customer_id = ? AND distance_meters = ? AND drive_seconds = ?
+                  AND base_fee_cents = 500 AND rate_cents_per_mile = 200
+                  AND distance_fee_cents = ? AND total_cents = ?
+                  AND eta_min_seconds = ? AND eta_max_seconds = ?
+                  AND d.sender_full_name = 'Alex Rivera' AND d.recipient_full_name = 'Sam Lee'
+                  AND d.pickup_unit = '4B' AND d.delivery_instructions = 'Ring once'
+                  AND e.payload->>'eventType' = 'OrderCreated'
+                """).param(owner).param(new java.math.BigDecimal(meters)).param(new java.math.BigDecimal(seconds))
+                .param(fee).param(500 + fee).param(low).param(high).query(Long.class).single());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "0, 60, 422, NO_ROUTE",
+            "1000, 0, 422, NO_ROUTE",
+            "100000000000, 60, 503, QUOTE_UNAVAILABLE",
+            "1000, 2147483647, 503, QUOTE_UNAVAILABLE"
+    })
+    void unusableRecalculationCannotBookAnEarlierQuote(String meters, String seconds,
+                                                       int httpStatus, String code) throws Exception {
+        UUID owner = UUID.randomUUID();
+        String bearer = customerAuth("unusable-route", owner);
+        quoteProfile(owner, true);
+        var calls = changingRoute(meters, seconds);
+        quote(bearer, DRAFT).andExpect(status().isOk());
+        mvc.perform(post("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType("application/json").content(DRAFT))
+                .andExpect(status().is(httpStatus)).andExpect(jsonPath("$.code").value(code));
+        assertEquals(2, calls.get());
+        assertEquals(0L, jdbc.sql("SELECT count(*) FROM orders WHERE customer_id = ?")
+                .param(owner).query(Long.class).single());
+    }
+
     private static void respond(com.sun.net.httpserver.HttpExchange exchange, String response) throws IOException {
         byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json");

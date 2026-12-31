@@ -2,7 +2,7 @@
 
 **Roadmap approved 2026-12-28**
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Stage 9.9 is implemented locally. Root Maven and CI are pending. Some historical verification results remain outstanding. Next is 9.10 after approval. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Stage 9.10 is implemented locally. Root Maven and CI are pending. Some historical verification results remain outstanding. Next is 10.1 after approval. Ask before editing frontend files.
 
 **Counting progress.** 81 numbered parts implemented through 9.7, including the 7.7A refinement. The remaining 41 MVP parts, 40 AI parts and 26 Portfolio V1 parts bring the total to 188 through Stage 20. Counts describe scope, not test sign-off or estimated effort.
 
@@ -978,9 +978,25 @@ FROM order_eta_history h JOIN order_initial_quotes q USING (order_id)
 ORDER BY h.quoted_at DESC LIMIT 10;
 ~~~
 
+### Stage 9 Part 10 — Calculation and integration tests
+
+The owner confirmed root Maven verification and push of 16b2908 for Part 9. Both GitHub checks for Part 9 passed. Part 10 adds tests and documentation only. Stage 10 Part 1 (payment schema) is next after approval.
+
+Local evidence. All 161 Order Service and five event-contract tests passed. Isolated Stage 5 run c89fc42d89 on Kafka port 19153 passed the outage, delivery, release and replay checks. Two notices and one simulated summary remained. The stored price and ETA did not change and both accepted timestamps matched Tracking.
+
+The HTTP tests use local Auth and OSRM fixtures with real Order Service calculations and PostgreSQL. Each case first reviews a valid route, then changes the route before booking. The tests check just below, exactly at and just above a half-cent boundary, fractional driving seconds, both ETA bounds, verified names, stop details and the OrderCreated outbox row. Zero distance, zero duration, fee overflow and ETA overflow must leave no order. PostgreSQL also rejects zero, negative and nonfinite drive durations.
+
+The isolated delivery flow checks the saved mileage charge and both initial ETA bounds against the default allowances. It compares the quote before and after delivery and duplicate Kafka reports, then matches the assignment and both accepted timestamps against Tracking. Observed elapsed time remains separate from synthetic travel time.
+
+Verification from the repository root
+
+1. Start local PostgreSQL. Run mvn -pl services/order-service -am test with Java 21. Check the Order Service and event-contract reports.
+2. After packaging the services, start local OSRM on port 5000. With Docker and the existing Auth keys available, run ./infra/stage4-e2e/verify.ps1 -Stage5 in PowerShell. If 19093 is busy, set FLEET_E2E_KAFKA_PORT to a free local port such as 19153 in that shell.
+3. Expect the order to remain assigned during the Tracking outage. After restart, verify delivery, driver release, unchanged estimate and matching accepted timestamps after replay. The harness cleans up its disposable Compose project.
+
 ## 9. Exact resume point
 
-**Next — await approval for 9.10, calculation and integration tests. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+**Next — await approval for 10.1, payment schema. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
 
 ### Stage 6 Part 10 — Burst verification
 
@@ -1713,4 +1729,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed Maven with CI processing. Part 5 passed local checks. Part 6 passed Maven with CI processing. Part 7 passed Maven with CI processing. Part 8 passed local checks. All eight Stage 6A parts are implemented. Stage 7 is 9/9 implemented with 7.9 CI processing at last report. Stage 8 is 10/10 implemented. Stage 9 has 9/10 parts implemented locally. Stages 10–32 are planned.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed Maven with CI processing. Part 5 passed local checks. Part 6 passed Maven with CI processing. Part 7 passed Maven with CI processing. Part 8 passed local checks. All eight Stage 6A parts are implemented. Stage 7 is 9/9 implemented with 7.9 CI processing at last report. Stage 8 is 10/10 implemented. Stage 9 has 10/10 parts implemented locally. Stages 10–32 are planned.

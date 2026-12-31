@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 9.9. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 9.10. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1512,9 +1512,25 @@ The order_eta_history view uses order creation as the confirmation time. observe
 
 The assignment-only Stage 4 harness starts a local JDK HTTP fixture on port 18085 for its fixed stop pair. It checks snapshot creation alongside the existing order assertions. Normal bookings and Stage 5 runs continue to require OSRM. The fixture does not change application defaults.
 
+### Stage 9 Part 10 — Calculation and integration tests
+
+The owner confirmed root Maven verification and push of 16b2908 for Part 9. Both GitHub checks for Part 9 passed. Part 10 adds tests and documentation only. Stage 10 Part 1 (payment schema) is next after approval.
+
+Local evidence. All 161 Order Service and five event-contract tests passed. Isolated Stage 5 run c89fc42d89 on Kafka port 19153 passed the outage, delivery, release and replay checks. Two notices and one simulated summary remained. The stored price and ETA did not change and both accepted timestamps matched Tracking.
+
+The HTTP tests use local Auth and OSRM fixtures with real Order Service calculations and PostgreSQL. Each case first reviews a valid route, then changes the route before booking. The tests check just below, exactly at and just above a half-cent boundary, fractional driving seconds, both ETA bounds, verified names, stop details and the OrderCreated outbox row. Zero distance, zero duration, fee overflow and ETA overflow must leave no order. PostgreSQL also rejects zero, negative and nonfinite drive durations.
+
+The isolated delivery flow checks the saved mileage charge and both initial ETA bounds against the default allowances. It compares the quote before and after delivery and duplicate Kafka reports, then matches the assignment and both accepted timestamps against Tracking. Observed elapsed time remains separate from synthetic travel time.
+
+Verification from the repository root
+
+1. Start local PostgreSQL. Run mvn -pl services/order-service -am test with Java 21. Check the Order Service and event-contract reports.
+2. After packaging the services, start local OSRM on port 5000. With Docker and the existing Auth keys available, run ./infra/stage4-e2e/verify.ps1 -Stage5 in PowerShell. If 19093 is busy, set FLEET_E2E_KAFKA_PORT to a free local port such as 19153 in that shell.
+3. Expect the order to remain assigned during the Tracking outage. After restart, verify delivery, driver release, unchanged estimate and matching accepted timestamps after replay. The harness cleans up its disposable Compose project.
+
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Stage 9.9 is implemented locally. Root Maven and CI are pending. Some historical verification results remain outstanding. Next is 9.10 after approval. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Stage 9.10 is implemented locally. Root Maven and CI are pending. Some historical verification results remain outstanding. Next is 10.1 after approval. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 

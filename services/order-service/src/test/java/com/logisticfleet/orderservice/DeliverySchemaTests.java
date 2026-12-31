@@ -103,6 +103,7 @@ class DeliverySchemaTests {
 
     @ParameterizedTest
     @ValueSource(strings = {"distance_meters = 0", "distance_meters = 'NaN'", "distance_meters = 'Infinity'",
+            "drive_seconds = 0", "drive_seconds = -1", "drive_seconds = 'NaN'", "drive_seconds = 'Infinity'",
             "base_fee_cents = -1", "distance_fee_cents = -1", "rate_cents_per_mile = -1",
             "eta_min_seconds = -1", "eta_max_seconds = 899"})
     void rejectsInvalidQuote(String assignment) {
