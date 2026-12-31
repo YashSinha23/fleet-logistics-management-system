@@ -1,3 +1,4 @@
+import { captureFailure } from './browser-diagnostics.mjs'
 import { locationFixture, quoteFor } from './booking-fixtures.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
@@ -188,6 +189,9 @@ async function run(width, height, reducedMotion) {
 try {
   await run(390, 740, 'no-preference')
   await run(320, 640, 'reduce')
+} catch (error) {
+  await captureFailure(browser, import.meta.url).catch(failure => console.warn('Diagnostics unavailable', failure))
+  throw error
 } finally {
   await browser.close()
 }

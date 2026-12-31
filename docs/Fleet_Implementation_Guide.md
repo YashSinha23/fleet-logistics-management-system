@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 9.10. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 9.10A. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1528,9 +1528,26 @@ Verification from the repository root
 2. After packaging the services, start local OSRM on port 5000. With Docker and the existing Auth keys available, run ./infra/stage4-e2e/verify.ps1 -Stage5 in PowerShell. If 19093 is busy, set FLEET_E2E_KAFKA_PORT to a free local port such as 19153 in that shell.
 3. Expect the order to remain assigned during the Tracking outage. After restart, verify delivery, driver release, unchanged estimate and matching accepted timestamps after replay. The harness cleans up its disposable Compose project.
 
+### Stage 9 Part 10A — Frontend CI stabilization
+
+Local verification passed the production build, 27 unit tests and all nine browser suites. Three successful runs each covered 12 routing cases and 15 signup cases. An interim failed assertion produced local PNG and JSON diagnostics. Hosted artifact upload remains unverified.
+
+Four earlier failed attempts timed out after admin logout and Back. A separate failure involved mobile input font size during registration. The old logs lack browser state, so the underlying timing mechanism remains unconfirmed.
+
+The routing test now waits for the signed-out form, registers a main-frame navigation observer before Back and checks the protected history entry and return to login. No new admin fleet read or sign-out control is allowed. Signup checks wait for the expected route, heading, map, viewport and fonts, then measure layout and input sizes together. The 16px minimum remains enforced on mobile. No retries, timeout increases or application changes.
+
+On browser failure the nine suites attempt to save masked screenshots and JSON for open pages in frontend/test-results. Routing and signup include recent navigation paths. Capture skips live profile runs with FLEET_TEST_EMAIL. GitHub Actions uploads frontend-failure-<run ID>-<attempt> for five days on failure. Inspect the job log first, then the artifact for the failing viewport. A run cancelled by a newer push may have no artifact.
+
+Verification
+
+1. In frontend run npm ci, npm test, npm run build and npm run test:browser with Chrome installed.
+2. Repeat node scripts/routing-regression.mjs and node scripts/signup-regression.mjs three times. Verify Back returns to sign-in after admin logout and registration stays within the viewport.
+3. Check the delivery sheet, admin and pin suites for full map, marker taps, independent body scroll, header dragging and pin rollback. Only CI and test files changed.
+4. On the next push check the first Frontend CI attempt. A rerun alone does not establish stability.
+
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Stage 9.10 is implemented locally. Root Maven and CI are pending. Some historical verification results remain outstanding. Next is 10.1 after approval. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Stage 9.10 was committed as 750924f. Stage 9.10A is implemented locally. Root Maven and CI are pending. Some historical verification results remain outstanding. Next is 10.1 after approval. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 

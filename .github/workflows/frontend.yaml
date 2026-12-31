@@ -37,3 +37,11 @@ jobs:
         run: google-chrome --version
       - name: Exercise authentication, profiles, tracking and admin in Chrome
         run: npm run test:browser
+      - name: Save browser failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-failure-${{ github.run_id }}-${{ github.run_attempt }}
+          path: frontend/test-results/
+          if-no-files-found: ignore
+          retention-days: 5

@@ -1,3 +1,4 @@
+import { captureFailure, watchNavigation } from './browser-diagnostics.mjs'
 import { checkHeader } from './check-header.mjs'
 import { locationFixture, quoteFor } from './booking-fixtures.mjs'
 import assert from 'node:assert/strict'
@@ -15,6 +16,7 @@ const orders = ['one', 'two'].map(id => ({
 
 async function check(width) {
   const page = await browser.newPage({ viewport: { width, height: 800 } })
+  watchNavigation(page)
   page.setDefaultTimeout(7000)
   const errors = []
   const calls = []
@@ -48,7 +50,13 @@ async function check(width) {
     errors.push(path)
     return route.fulfill({ status: 404 })
   })
-  const at = path => page.waitForURL(origin + path)
+  async function at(path) {
+    await page.waitForURL(origin + path)
+    if (path === '/login' || path === '/register') {
+      const name = path === '/login' ? 'Sign in' : 'Create account'
+      await page.getByRole('button', { name, exact: true }).waitFor()
+    }
+  }
   const click = name => page.getByRole('button', { name, exact: true }).click()
   const link = name => page.getByRole('link', { name, exact: true }).click()
   // Exercise routes that are intentionally absent from this role's navigation.
@@ -99,6 +107,8 @@ async function check(width) {
   await click('Book delivery')
   await at('/orders/one')
   await link('My Orders')
+  await at('/orders')
+  await nav.locator('a[href="/orders"][aria-current]').waitFor()
   assert.equal(await nav.locator('[aria-current]').innerText(), 'My Orders')
   const card = page.locator('a[href="/orders/one"]')
   await card.waitFor()
@@ -126,6 +136,7 @@ async function check(width) {
   await page.getByText('Tracking unavailable').waitFor()
   await visit('/orders')
   await at('/orders')
+  await nav.locator('a[href="/orders"][aria-current]').waitFor()
   assert.equal(await nav.locator('[aria-current]').innerText(), 'My Orders')
   await link('Book Delivery')
   await at('/book')
@@ -146,8 +157,16 @@ async function check(width) {
   await at('/admin/fleet')
   await click('Sign out')
   await at('/login')
-  await page.goBack()
+  // Observe a real traversal so the pre-existing /login URL cannot satisfy the check.
+  const fleetReads = calls.filter(path => path === '/api/v1/admin/fleet').length
+  await Promise.all([
+    page.waitForEvent('framenavigated', frame =>
+      frame === page.mainFrame() && frame.url() === origin + '/admin/fleet'),
+    page.goBack(),
+  ])
   await at('/login')
+  assert.equal(await page.getByRole('button', { name: 'Sign out' }).count(), 0)
+  assert.equal(calls.filter(path => path === '/api/v1/admin/fleet').length, fleetReads)
   role = 'CUSTOMER'
   exp = Math.floor(Date.now() / 1000) + 3
   await signIn()
@@ -161,6 +180,9 @@ async function check(width) {
 
 try {
   await Promise.all([320, 390, 768, 1280].map(check))
+} catch (error) {
+  await captureFailure(browser, import.meta.url).catch(failure => console.warn('Diagnostics unavailable', failure))
+  throw error
 } finally {
   await browser.close()
   await server.close()

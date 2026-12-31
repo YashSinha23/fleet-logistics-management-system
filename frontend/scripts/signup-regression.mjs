@@ -1,3 +1,4 @@
+import { captureFailure, watchNavigation } from './browser-diagnostics.mjs'
 import { checkHeader } from './check-header.mjs'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
@@ -12,14 +13,28 @@ try {
     const page = await browser.newPage({
       viewport: { width, height: mobile ? 700 : 850 }, isMobile: mobile, hasTouch: mobile,
     })
-    const fits = async () => {
-      const form = await page.locator('form').boundingBox()
-      const map = await page.getByLabel('Manhattan delivery route').boundingBox()
-      assert.ok(form.x >= 0 && form.x + form.width <= width)
-      assert.ok(mobile ? form.y >= map.y + map.height : form.x + form.width <= map.x)
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-      if (mobile) assert.ok(await page.locator('form input').evaluateAll(inputs =>
-        inputs.every(input => parseFloat(getComputedStyle(input).fontSize) >= 16)))
+    watchNavigation(page)
+    const fits = async (signup = false) => {
+      await page.waitForURL('**/' + (signup ? 'register' : 'login'))
+      await page.getByRole('heading', { name: signup ? 'Create your account' : 'Track a delivery' }).waitFor()
+      await page.getByLabel('Manhattan delivery route').waitFor()
+      await page.waitForFunction(expected => innerWidth === expected, width)
+      await page.evaluate(() => document.fonts.ready.then(() => true))
+      // Read layout and typography together after the route and viewport have settled.
+      const layout = await page.locator('form').evaluate(form => {
+        const box = form.getBoundingClientRect()
+        const map = document.querySelector('[aria-label="Manhattan delivery route"]').getBoundingClientRect()
+        return {
+          left: box.left, right: box.right, top: box.top, mapLeft: map.left, mapBottom: map.bottom,
+          scrollWidth: document.documentElement.scrollWidth,
+          fonts: Array.from(form.querySelectorAll('input'), input => parseFloat(getComputedStyle(input).fontSize)),
+        }
+      })
+      assert.ok(layout.left >= 0 && layout.right <= width)
+      assert.ok(mobile ? layout.top >= layout.mapBottom : layout.right <= layout.mapLeft)
+      assert.ok(layout.scrollWidth <= width)
+      assert.equal(layout.fonts.length, signup ? 3 : 2)
+      if (mobile) assert.ok(layout.fonts.every(size => size >= 16), JSON.stringify(layout))
     }
     let loginAttempts = 0
     page.setDefaultTimeout(6500)
@@ -47,7 +62,7 @@ try {
     await fits()
     await checkHeader(page)
     await click('Create a customer account')
-    await fits()
+    await fits(true)
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     await fill('fullName', '   ')
     await fill('email', 'signup@example.test')
@@ -65,7 +80,7 @@ try {
     await fill('password', 'TestPassword123!')
     await click('Create account')
     await page.getByText('That email is already registered.').waitFor()
-    await fits()
+    await fits(true)
     await fill('email', 'retry@example.test')
     const profile = page.waitForRequest('**/api/v1/auth/me')
     await click('Create account')
@@ -101,6 +116,9 @@ try {
     await page.close()
     console.log('Signup and login passed at', width)
   }
+} catch (error) {
+  await captureFailure(browser, import.meta.url).catch(failure => console.warn('Diagnostics unavailable', failure))
+  throw error
 } finally {
   await browser.close()
 }

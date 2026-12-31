@@ -1,3 +1,4 @@
+import { captureFailure } from './browser-diagnostics.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
@@ -297,6 +298,9 @@ async function run(width) {
 
 try {
   await Promise.all([320, 390, 430, 750, 751, 768, 1280, 1440].map(run))
+} catch (error) {
+  await captureFailure(browser, import.meta.url).catch(failure => console.warn('Diagnostics unavailable', failure))
+  throw error
 } finally {
   await browser.close()
   await server.close()
