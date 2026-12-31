@@ -13,7 +13,19 @@
 .vehicle[data-state='DELIVERING'], .dot[data-state='DELIVERING'] { color: #dc9a00; }
 .vehicle[data-state='ON_BREAK'], .dot[data-state='ON_BREAK'] { color: #8648b4; }
 .vehicle[data-state='UNAVAILABLE'], .dot[data-state='UNAVAILABLE'] { color: #73343b; }
-.vehicle[data-state='STALE'], .dot[data-state='STALE'] { color: #77818a; }
+.vehicle[data-gps='STALE']::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  top: -2px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: #77818a;
+  pointer-events: none;
+}
+.dot[data-state='STALE'] { color: #77818a; }
 .dot {
   display: inline-block;
   background: currentColor;

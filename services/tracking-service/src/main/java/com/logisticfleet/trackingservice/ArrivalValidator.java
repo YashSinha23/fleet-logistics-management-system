@@ -36,7 +36,7 @@ class ArrivalValidator {
 
     private record Token(String accessToken, String tokenType, String expiresAt) {}
     private record Assignment(UUID orderId, UUID driverId, String status, OffsetDateTime assignedAt) {}
-    private record Order(String status, UUID customerId, UUID assignmentId, UUID driverId, double pickupLatitude,
+    record Order(String status, UUID customerId, UUID assignmentId, UUID driverId, double pickupLatitude,
                          double pickupLongitude, double deliveryLatitude, double deliveryLongitude,
                          OffsetDateTime createdAt) {}
 
@@ -44,9 +44,37 @@ class ArrivalValidator {
     record AcceptedArrival(UUID customerId, TripSummary summary) {}
 
     ActiveAssignment[] activeAssignments() {
-        String token = serviceToken();
+        return activeAssignments(serviceToken());
+    }
+
+    private ActiveAssignment[] activeAssignments(String token) {
         return java.util.Objects.requireNonNull(fleet.get().uri("/internal/v1/assignments/active-simulated")
                 .headers(h -> h.setBearerAuth(token)).retrieve().body(ActiveAssignment[].class));
+    }
+
+    record Recovery(UUID assignmentId, UUID orderId, UUID driverId, OffsetDateTime assignedAt,
+                    double pickupLatitude, double pickupLongitude, double deliveryLatitude,
+                    double deliveryLongitude, boolean pickedUp) {}
+
+    Recovery recovery(UUID id, boolean pickedUp) {
+        String token = serviceToken();
+        for (var active : activeAssignments(token)) {
+            if (!id.equals(active.assignmentId())) continue;
+            var order = orders.get().uri("/internal/v1/orders/{id}", active.orderId())
+                    .headers(h -> h.setBearerAuth(token)).retrieve().body(Order.class);
+            return match(active, order, pickedUp);
+        }
+        return null;
+    }
+
+    static Recovery match(ActiveAssignment active, Order order, boolean pickedUp) {
+        if (order == null || order.customerId() == null
+                || !active.assignmentId().equals(order.assignmentId())
+                || !active.driverId().equals(order.driverId())
+                || !(pickedUp ? "IN_TRANSIT" : "ASSIGNED").equals(order.status())) return null;
+        return new Recovery(active.assignmentId(), active.orderId(), active.driverId(), active.assignedAt(),
+                order.pickupLatitude(), order.pickupLongitude(), order.deliveryLatitude(),
+                order.deliveryLongitude(), pickedUp);
     }
 
     private String serviceToken() {

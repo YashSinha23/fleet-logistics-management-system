@@ -111,3 +111,13 @@ In React, useSelectedDriver scopes the timer and AbortController to the selected
 **Fix.** Route any admin 401 or 403 through one handler. Abort the pending fleet fetch and clear the snapshot so the selected driver and route disappear. Check cancellation before starting another scheduled read and after awaiting the response. Keep temporary failures retryable. The services still authorize every request.
 
 **Evidence.** Chrome held a snapshot while a driver read returned 401 on mobile and a trip read returned 403 on desktop. After releasing the snapshot, the dashboard stayed empty for longer than a polling interval with no new reads. A separate 503 in the same sequence recovered automatically. These were controlled browser tests.
+
+## Before Stage 9 Part 9 | Five assignments, no orange cars
+
+**Symptom.** An admin saw five assignments before making a booking. All five drivers had stale GPS. The map replaced activity colours with grey, hiding the distinction between an assigned driver and a roaming driver with an old fix.
+
+**Investigation.** We matched Fleet claims to Order records, processed event IDs, Fleet outbox payloads, Tracking milestones and the simulation checkpoint. Two orders were missing. Three older orders said ASSIGNED but lacked both IDs. Their assignment events were already marked processed, so replay alone would do nothing. The local worker had no active journeys and one unmatched claim marked finished. These facts establish inconsistent state, without proving how the historical records were lost.
+
+**Trade-off.** Releasing every stale driver risks double assignment during an ordinary GPS outage. Instead, the repair tool checks independent evidence and requires explicit IDs. The recurring worker checks two scans and validates the current assignment and pickup phase before resuming. A Kafka acknowledgement proves publication, not acceptance by Tracking. Partial timing data stays out of training samples.
+
+**Evidence.** Three order links restored, two claims released, no repeat repair candidates. Tests cover both legs, missing evidence, repeated scans, cancellation, stale marker colours and disabled Follow. The live service restart and final delivery outcomes remain separate verification steps.

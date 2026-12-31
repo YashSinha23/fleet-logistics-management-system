@@ -30,7 +30,8 @@ class TrackingSecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/inbox/notifications").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/inbox/alerts").hasRole("DISPATCHER")
-                        .requestMatchers(HttpMethod.GET, "/internal/v1/simulation-receipts/{assignmentId}")
+                        .requestMatchers(HttpMethod.GET, "/internal/v1/simulation-receipts/{assignmentId}",
+                                "/internal/v1/simulation-receipts/{assignmentId}/recovery")
                         .access((authentication, context) -> {
                             String supplied = context.getRequest().getHeader("X-Simulation-Key");
                             return new AuthorizationDecision(!key.isBlank() && supplied != null &&

@@ -25,6 +25,15 @@ class TrackingReceipts {
                 .defaultHeader("X-Simulation-Key", key).build();
     }
 
+    record Recovery(UUID assignmentId, UUID orderId, UUID driverId, java.time.Instant assignedAt,
+                    double pickupLatitude, double pickupLongitude, double deliveryLatitude,
+                    double deliveryLongitude, boolean pickedUp) {}
+
+    Recovery recovery(UUID assignment) {
+        return tracking.get().uri("/internal/v1/simulation-receipts/{id}/recovery", assignment)
+                .retrieve().body(Recovery.class);
+    }
+
     Set<UUID> accepted(UUID assignment) {
         try {
             var ids = tracking.get().uri("/internal/v1/simulation-receipts/{id}", assignment)

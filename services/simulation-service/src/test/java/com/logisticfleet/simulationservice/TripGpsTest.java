@@ -21,6 +21,51 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class TripGpsTest {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    @SuppressWarnings("unchecked")
+    void lostCheckpointRecoversOnlyVerifiedActiveLegOnce(boolean pickedUp) throws Exception {
+        var json = JsonMapper.builder().build();
+        store = new SimulationStore(json, directory.toString());
+        var catalog = mock(FleetCatalog.class);
+        var roads = mock(OsrmClient.class);
+        var roaming = mock(RoamingFleet.class);
+        var receipts = mock(TrackingReceipts.class);
+        var rules = new SimulationRules(5, 30, 1, 0, 0, 0, 0, 0);
+        var worker = new TripWorker(new TripMap(), catalog, roads, json, mock(KafkaTemplate.class),
+                rules, roaming, mock(DriverReports.class), mock(GpsOutages.class), store, receipts);
+        var driver = UUID.randomUUID();
+        var assignment = UUID.randomUUID();
+        var order = UUID.randomUUID();
+        Point a = new Point(40.75, -73.98), b = new Point(40.76, -73.98), c = new Point(40.77, -73.98);
+        when(catalog.activeAssignments()).thenReturn(Map.of(driver, assignment));
+        when(catalog.currentDrivers()).thenReturn(Map.of(driver, new FleetCatalog.Driver(driver, a, false, false)));
+        if (pickedUp) store.save("trips-v1.json", new TripWorker.State(List.of(), Set.of(assignment), Map.of()));
+        worker.restore();
+        worker.recoverMissing();
+        verify(receipts, never()).recovery(assignment);
+        worker.recoverMissing();
+        verify(roaming, never()).claim(driver);
+        when(receipts.recovery(assignment)).thenReturn(new TrackingReceipts.Recovery(
+                assignment, order, driver, Instant.now(), 40.76, -73.98, 40.77, -73.98, pickedUp));
+        var via = pickedUp ? a : b;
+        when(roads.route(a, via, c)).thenReturn(new OsrmClient.Plan(new OsrmClient.Snap(a, 0),
+                new OsrmClient.Snap(via, 0), new OsrmClient.Snap(c, 0),
+                new OsrmClient.Leg(100, 100, List.of(a,via)), new OsrmClient.Leg(100, 100, List.of(via,c))));
+        worker.recoverMissing();
+        worker.recoverMissing();
+        verify(roaming).claim(driver);
+        var saved = store.read("trips-v1.json", TripWorker.State.class);
+        assertEquals(1, saved.trips().size());
+        var journey = saved.trips().getFirst();
+        assertEquals(order, journey.event().orderId());
+        assertEquals(pickedUp, journey.pickedUp());
+        assertNull(journey.tripId());
+        when(catalog.activeAssignments()).thenReturn(Map.of());
+        worker.tick();
+        verify(roaming).release(driver, a, false);
+    }
+
     @TempDir Path directory;
     private SimulationStore store;
 

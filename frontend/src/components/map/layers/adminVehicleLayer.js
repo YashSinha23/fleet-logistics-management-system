@@ -56,7 +56,8 @@ export function adminVehicleLayer(map, select) {
       const element = pin.getElement()
       pin.setOpacity(!selected || selected === driver.driverId ? 1 : 0.35)
       pin.setZIndexOffset(selected === driver.driverId ? 1500 : 0)
-      element.dataset.state = driver.gpsHealth === 'STALE' ? 'STALE' : driver.activity
+      element.dataset.state = driver.activity
+      element.dataset.gps = driver.gpsHealth
       const label = [driver.displayName, activityLabels[driver.activity], gpsLabels[driver.gpsHealth]].join(' · ')
       element.title = label
       element.setAttribute('role', 'button')

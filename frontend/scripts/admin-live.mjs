@@ -42,7 +42,7 @@ try {
     assert.equal(await page.getByText('Fresh GPS', { exact: true }).count(), 96)
     await page.locator('.leaflet-marker-icon[data-state]').first().waitFor()
     assert.equal(await page.locator('.leaflet-marker-icon[data-state]').count(), 98)
-    assert.equal(await page.locator('.leaflet-marker-icon[data-state="STALE"]').count(), 2)
+    assert.equal(await page.locator('.leaflet-marker-icon[data-gps="STALE"]').count(), 2)
     const samples = []
     for (let i = 0; i < 5; i++) {
       const refresh = await page.waitForResponse('**/api/v1/admin/fleet', { timeout: 6000 })

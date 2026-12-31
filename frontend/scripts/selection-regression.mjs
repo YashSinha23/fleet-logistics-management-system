@@ -169,7 +169,9 @@ async function run(width, recovery = false, touch = false) {
   await page.mouse.up()
   await button('Follow driver').click()
   stale = true
-  await page.locator('.leaflet-marker-icon[data-state="STALE"]').waitFor()
+  await page.locator('.leaflet-marker-icon[data-gps="STALE"]').waitFor()
+  assert.equal(await page.locator('.leaflet-marker-icon[data-gps="STALE"]').evaluate(el =>
+    getComputedStyle(el).color), 'rgb(212, 86, 11)')
   assert(await button('Follow driver').isDisabled())
   active = false
   await see('No active delivery.')

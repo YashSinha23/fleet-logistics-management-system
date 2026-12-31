@@ -860,7 +860,7 @@ The opt-in step passes a disposable admin account through standard input to admi
 
 The approved change reuses the Part 5 snapshot. AdminFleetDashboard passes drivers to FleetMap in overview mode. The adminVehicleLayer keeps one Leaflet marker per driver UUID, fits the first usable fleet once and respects manual panning and zooming. A fresh snapshot updates existing markers and removes missing drivers or unusable positions. Sign-out cancels animation and removes the layer. No per-driver HTTP requests or new backend endpoints.
 
-Activity colours match the sidebar dots. Roaming is teal, waiting green, repositioning blue, assigned orange, delivering gold, on break purple, unavailable maroon and unknown slate. Stale GPS overrides the icon with grey while preserving activity in the list. Marker titles include name, activity and GPS health. Missing or invalid positions stay list-only.
+Activity colours match the sidebar dots. Roaming is teal, waiting green, repositioning blue, assigned orange, delivering gold, on break purple, unavailable maroon and unknown slate. Stale GPS adds a grey badge without replacing the activity colour. Marker titles include name, activity and GPS health. Missing or invalid positions stay list-only.
 
 The direction is inferred from successive nearby fresh fixes. The first icon has a neutral upright orientation. A shared animation frame interpolates for 1.5 seconds across a positive interval of at most 10 seconds and a distance of at most 250 metres. Reduced motion, GPS recovery and larger gaps use immediate updates. A stale driver remains at the reported last point. These short straight segments can cut corners between fixes. This overview does not predict positions or request road geometry. Overlapping markers can be separated by zooming when positions differ.
 
@@ -870,7 +870,7 @@ The direction is inferred from successive nearby fresh fixes. The first icon has
 
 1. Follow the Part 5 commands above for `npm test`, `npm run test:admin`, `npm run test:search` and the optional signed `-CheckAdmin` run with FLEET_E2E_ADMIN_UI set to 1. The live browser script now checks marker counts in addition to sidebar counts.
 2. For real movement, use the Part 5 IntelliJ Map configurations and Vite. If the services are already running, sign in as admin and refresh once. Zoom into a moving vehicle. New reports may arrive less often than the two-second dashboard refresh. The camera should stay put and cars should turn when a new direction is available.
-3. Check a grey car against its stale GPS label, confirm drivers without positions remain listed, then sign out. Sign in as a customer and check that the admin vehicles and counts are gone. See Part 7 for selection and follow controls.
+3. Check a grey badge against its stale GPS label, confirm drivers without positions remain listed, then sign out. Sign in as a customer and check that the admin vehicles and counts are gone. See Part 7 for selection and follow controls.
 
 #### Stage 6A Part 7 — Search, selection, routes and follow mode
 
@@ -1470,11 +1470,25 @@ CustomerArea owns useSubmission so leaving /book and returning cannot start a se
 
 Login, registration and My Orders reserve space for a fixed header. Map sheets retain their own header and navigation rules. Run npm run build, npm test and npm run test:browser from frontend. See the handoff for manual checks.
 
+### Pre-9.9 correction — Interrupted trips and stale markers
+
+Fleet activity and GPS freshness are separate. Assigned vehicles stay orange and delivering vehicles stay gold. A grey badge with a white border marks a stale fix. Stale markers stay at their last position and Follow remains disabled. Drivers without usable coordinates remain list-only. The fixed navigation and sheet gesture code from b33afac is unchanged.
+
+Simulation still restores saved journeys first. With trip-workers enabled, it scans active simulated assignments after 10 seconds and then every 30 seconds. Two consecutive observations without a worker allow recovery. The simulation-key protected Tracking endpoint GET /internal/v1/simulation-receipts/{assignmentId}/recovery checks Fleet ownership, Order linkage and accepted milestones. It returns no route for completed work or conflicting state. Even a locally finished trip may need recovery if publication never led to acceptance. The worker rechecks the active ID, routes from the last known Fleet fix and checkpoints before advancing. After an accepted pickup it routes only the remaining delivery leg. A rebuilt trip lacks complete timing history and contributes no synthetic timing sample. A transient dependency failure defers recovery. GPS age alone never releases a driver.
+
+Local Compose audit
+
+1. Run node infra/reconcile-simulated.mjs from the repository root. The default is read-only. Inspect each candidate against the local databases before using --apply followed by explicit assignment UUIDs. Use only with the matching local Compose databases, never during a restore or import. The reads span separate databases and are not a distributed transaction.
+2. Only simulated claims over one hour old without pickup or tracking milestones are candidates. Restore both missing order links only when the Fleet event identity, processed event receipt and both stops match. Release a missing-order claim and restore availability together in Fleet. Leave conflicting evidence for investigation. Repeat the audit after repair.
+3. Local verification restored links on 002, 003 and 011 and released the unmatched claims on 001 and 034. No history was deleted. Repeat audit offered no further writes. All three routes returned valid results from local OSRM.
+4. Restart Map - Tracking before Map - Simulation with the existing trip-workers profiles. Allow at least two scans and route time. Verify the three orders move through pickup and delivery, each milestone is accepted once and the drivers return to service. Do not expect a zero count when other work is active.
+5. Run TripGpsTest and RecoveryTest in their modules. From frontend run npm run build, npm test and npm run test:browser. Check Assigned with Stale GPS, the grey badge, disabled Follow, marker tap, header drag, body scroll and map swipes.
+
 ### Navigation and admin dashboard follow-up
 
 Keep the Fleet header fixed during normal page scrolling across authentication, admin and customer pages. The desktop Fleet Overview and Sign out row stays under it. Mobile full-map and expanded sheets retain their existing navigation behavior. Verify desktop scrolling with the admin regression at a short viewport height.
 
-Admin activity counts include every active fleet assignment regardless of GPS age. A stale position appears gray at its last known coordinates. Filter by Assigned and Stale GPS to inspect these drivers. During local verification, three old assignments still matched assigned orders and two lacked corresponding orders. No records were modified. Investigate order and assignment reconciliation before any cleanup.
+Admin activity counts include all active assignments regardless of GPS age. Filter by Assigned and Stale GPS to inspect interrupted trips.
 
 ### Stage 9 Part 8D — Responsive review and regression testing
 

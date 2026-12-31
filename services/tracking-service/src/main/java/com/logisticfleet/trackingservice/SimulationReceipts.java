@@ -13,9 +13,19 @@ import java.util.UUID;
 @Profile("trip-workers")
 class SimulationReceipts {
     private final JdbcClient db;
+    private final ArrivalValidator validator;
 
-    SimulationReceipts(JdbcClient db) {
+    SimulationReceipts(JdbcClient db, ArrivalValidator validator) {
+        this.validator = validator;
         this.db = db;
+    }
+
+    @GetMapping("/internal/v1/simulation-receipts/{assignmentId}/recovery")
+    ArrivalValidator.Recovery recovery(@PathVariable UUID assignmentId) {
+        var milestones = db.sql("SELECT milestone FROM trip_milestones WHERE assignment_id = ?")
+                .param(assignmentId).query(String.class).list();
+        if (milestones.contains("DeliveryReached")) return null;
+        return validator.recovery(assignmentId, milestones.contains("PickupReached"));
     }
 
     @GetMapping("/internal/v1/simulation-receipts/{assignmentId}")

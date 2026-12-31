@@ -38,6 +38,7 @@ class TripWorker {
     private final GpsOutages gps;
     private final Map<UUID, Trip> trips = new HashMap<>();
     private final Set<UUID> finished = new HashSet<>();
+    private final Set<UUID> missingLastScan = new HashSet<>();
 
     TripWorker(TripMap map, FleetCatalog catalog, OsrmClient roads, JsonMapper json,
                KafkaTemplate<String, String> kafka, SimulationRules rules, RoamingFleet roaming,
@@ -122,7 +123,58 @@ class TripWorker {
         if (finished.contains(e.assignmentId())
                 || (existing != null && existing.event.assignmentId().equals(e.assignmentId()))) return;
         if (!e.assignmentId().equals(catalog.activeAssignments().get(e.driverId()))) return;
+        start(e, existing, false, null);
+    }
+
+    // Kafka may have committed the event before local state was lost. Never infer work from GPS age.
+    @Scheduled(fixedDelay = 30000, initialDelay = 10000)
+    void recoverMissing() {
+        var active = catalog.activeAssignments();
+        synchronized (this) {
+            missingLastScan.retainAll(active.values());
+        }
+        active.forEach((driver, assignment) -> {
+            synchronized (this) {
+                if (trips.containsKey(driver)) {
+                    missingLastScan.remove(assignment);
+                    return;
+                }
+                // Give normal Kafka handoff and terminal projections a full scan to arrive.
+                if (missingLastScan.add(assignment)) return;
+            }
+            try {
+                var row = receipts.recovery(assignment);
+                if (row == null || !driver.equals(row.driverId()) || !assignment.equals(row.assignmentId())) return;
+                var location = catalog.currentDrivers().get(driver).location();
+                var event = new DriverAssigned(UUID.randomUUID(), DRIVER_ASSIGNED, V1, row.assignedAt(),
+                        row.orderId(), assignment, driver, coordinates(location.latitude(), location.longitude()),
+                        coordinates(row.pickupLatitude(), row.pickupLongitude()),
+                        coordinates(row.deliveryLatitude(), row.deliveryLongitude()), BigDecimal.ZERO);
+                synchronized (this) {
+                    if (trips.containsKey(driver) || !missingLastScan.contains(assignment)
+                            || !assignment.equals(catalog.activeAssignments().get(driver))) return;
+                    // A broker acknowledgement alone does not prove Tracking accepted delivery.
+                    boolean published = finished.remove(assignment);
+                    try {
+                        start(event, null, row.pickedUp(), location);
+                    } catch (RuntimeException failure) {
+                        if (published) finished.add(assignment);
+                        throw failure;
+                    }
+                }
+            } catch (RuntimeException ex) {
+                log.warn("Recovery deferred for simulated assignment {}: {}", assignment, ex.getMessage());
+            }
+        });
+    }
+
+    private static Coordinates coordinates(double latitude, double longitude) {
+        return new Coordinates(BigDecimal.valueOf(latitude), BigDecimal.valueOf(longitude));
+    }
+
+    private void start(DriverAssigned e, Trip existing, boolean pickedUp, Point recovered) {
         Point start = roaming.claim(e.driverId());
+        if (recovered != null) start = recovered;
         if (existing != null) {
             start = existing.last;
             trips.remove(e.driverId());
@@ -130,8 +182,14 @@ class TripWorker {
         }
         OsrmClient.Plan route;
         try {
-            route = roads.route(start, point(e.pickup()), point(e.delivery()));
-            trips.put(e.driverId(), new Trip(e, route, rules));
+            route = roads.route(start, pickedUp ? start : point(e.pickup()), point(e.delivery()));
+            Trip trip = new Trip(e, route, rules, recovered != null);
+            if (recovered != null) {
+                trip.pickedUp = pickedUp;
+                trip.progress = pickedUp ? 1 : 0;
+            }
+            missingLastScan.remove(e.assignmentId());
+            trips.put(e.driverId(), trip);
             // The Kafka listener cannot commit the assignment offset before durable ownership.
             checkpoint();
         } catch (RuntimeException failure) {
@@ -215,7 +273,8 @@ class TripWorker {
         Object arrival = trip.pickedUp
                 ? new DeliveryReached(trip.deliveryId, DELIVERY_REACHED, V1, reached, e.orderId(),
                         e.assignmentId(), e.driverId(), reached, lat, lon,
-                        trip.timing.measurements(trip.tripId, trip.plan, rules.deliverySeconds(now - trip.departure)))
+                        trip.tripId == null ? null : trip.timing.measurements(
+                                trip.tripId, trip.plan, rules.deliverySeconds(now - trip.departure)))
                 : new PickupReached(trip.pickupId, PICKUP_REACHED, V1, reached, e.orderId(),
                         e.assignmentId(), e.driverId(), reached, lat, lon);
         trip.pending.addLast(json.writeValueAsString(arrival));
@@ -264,11 +323,12 @@ class TripWorker {
             started = now - Math.round(legElapsed * 1e9 / rules.deliverySpeed());
         }
 
-        Trip(DriverAssigned event, OsrmClient.Plan route, SimulationRules rules) {
+        Trip(DriverAssigned event, OsrmClient.Plan route, SimulationRules rules, boolean recovered) {
             departure = started = System.nanoTime();
             pickupId = UUID.randomUUID();
             deliveryId = UUID.randomUUID();
-            tripId = UUID.randomUUID();
+            // A reconstructed route lacks complete elapsed time. Exclude it from training data.
+            tripId = recovered ? null : UUID.randomUUID();
             this.event = event;
             plan = route;
             last = route.driverStart().location();

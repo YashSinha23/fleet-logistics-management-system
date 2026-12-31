@@ -84,11 +84,13 @@ async function run(width) {
   }
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   const pins = page.locator('.leaflet-marker-icon[data-state]')
-  const stale = page.locator('[data-state="STALE"].leaflet-marker-icon')
+  const stale = page.locator('[data-gps="STALE"].leaflet-marker-icon')
   const moving = page.locator('[data-state="ROAMING"].leaflet-marker-icon')
   await moving.waitFor()
   assert.equal(await pins.count(), 2)
   const startX = (await moving.boundingBox()).x
+  assert.equal(await stale.getAttribute('data-state'), 'DELIVERING')
+  assert.equal(await stale.evaluate(el => getComputedStyle(el, '::after').backgroundColor), 'rgb(119, 129, 138)')
   const staleX = (await stale.boundingBox()).x
   const updated = page.locator('[data-state="REPOSITIONING"].leaflet-marker-icon')
   await updated.waitFor()
