@@ -3,6 +3,7 @@ package com.logisticfleet.orderservice.order;
 import com.logisticfleet.events.FleetEvents;
 import com.logisticfleet.orderservice.location.Manhattan;
 import com.logisticfleet.orderservice.events.OrderOutboxRepository;
+import com.logisticfleet.orderservice.location.QuoteService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
@@ -28,11 +29,12 @@ public class OrderCreationService {
 
     @Transactional
     public Order create(UUID customerId, BookingStop pickup, BookingStop delivery,
-                        String senderName, Recipient recipient) {
+                        String senderName, Recipient recipient, QuoteService.Quote quote) {
         requireManhattan("pickup", pickup.location());
         requireManhattan("delivery", delivery.location());
         Order saved = orders.create(customerId, pickup.location(), delivery.location());
         orders.saveDeliveryDetails(saved.id(), senderName, recipient, pickup, delivery);
+        orders.saveInitialQuote(saved, quote);
         var event = new FleetEvents.OrderCreated(
                 UUID.randomUUID(),
                 FleetEvents.ORDER_CREATED,

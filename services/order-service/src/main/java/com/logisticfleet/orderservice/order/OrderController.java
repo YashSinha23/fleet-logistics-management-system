@@ -75,8 +75,10 @@ public class OrderController {
             @Valid @RequestBody CreateOrderRequest request
     ) {
         var draft = validateDraft(token, request);
+        // Resolve the route before opening the write transaction. Never trust browser totals.
+        var quote = quotes.calculate(draft.senderName(), request.recipient(), draft.pickup(), draft.delivery());
         Order saved = orderCreation.create(draft.customerId(), draft.pickup(), draft.delivery(),
-                draft.senderName(), request.recipient());
+                draft.senderName(), request.recipient(), quote);
 
         return toResponse(saved);
     }

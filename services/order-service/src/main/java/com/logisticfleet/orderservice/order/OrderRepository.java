@@ -1,5 +1,6 @@
 package com.logisticfleet.orderservice.order;
 
+import com.logisticfleet.orderservice.location.QuoteService;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -53,6 +54,19 @@ public class OrderRepository {
                 .param("pickupInstructions", pickup.instructions(), Types.VARCHAR)
                 .param("deliveryInstructions", delivery.instructions(), Types.VARCHAR)
                 .update();
+    }
+
+    void saveInitialQuote(Order order, QuoteService.Quote quote) {
+        var pricing = quote.pricing();
+        jdbc.sql("""
+                INSERT INTO order_initial_quotes (order_id, distance_meters, drive_seconds,
+                    base_fee_cents, rate_cents_per_mile, distance_fee_cents,
+                    eta_min_seconds, eta_max_seconds, quoted_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """).param(order.id()).param(quote.distanceMeters()).param(quote.durationSeconds())
+                .param(pricing.baseFeeCents()).param(pricing.rateCentsPerMile()).param(pricing.distanceFeeCents())
+                .param(quote.eta().minimumSeconds()).param(quote.eta().maximumSeconds())
+                .param(order.createdAt().atOffset(java.time.ZoneOffset.UTC)).update();
     }
 
     public Order create(UUID customerId, Order.Location pickup, Order.Location delivery) {

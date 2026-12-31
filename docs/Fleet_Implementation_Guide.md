@@ -1,6 +1,6 @@
 # Fleet delivery system — how it works
 
-This guide covers the implementation through Stage 9.8D. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
+This guide covers the implementation through Stage 9.9. See the [approved implementation plan](#approved-implementation-plan) for planned work and the [handoff](Logistics_Fleet_Management_System_Handoff.md) for verification procedures.
 
 ## The short explanation
 
@@ -1498,9 +1498,23 @@ On narrow screens, sender and recipient names sit under their labels. Long notes
 
 The booking regression checks the footer against the navigation boundary and scrolls a 500-character note. It also resizes from 390px portrait to 667x375, then 844x390 and back. The delivery sheet, pin and admin suites cover touch gestures and reduced motion.
 
+### Stage 9 Part 9 — Record estimates and outcomes
+
+Local verification passed 149 Order Service tests and five event-contract tests. The Stage 4 script parsed and the local route fixture returned the expected HTTP response. Full Kafka verification remains pending.
+
+The user reported CI processing for the preceding recovery correction (c96b4ee). This part changes Order Service and its tests. No frontend, public response, event schema, payment or assignment changes.
+
+POST /api/v1/orders/quote stays read-only. POST /api/v1/orders calculates a fresh route, price and delivery window from the verified draft before opening the write transaction. A routing failure prevents booking. The order, details, initial quote and outbox record commit together. The booking estimate may differ from the preview. Price locking belongs to Stage 10.
+
+Flyway V7 adds drive_seconds to order_initial_quotes and stores accepted pickup and delivery timestamps separately in order_eta_outcomes. The status transition and outcome write share one transaction and the same assignment, driver and prior-state checks. Older orders without snapshots still progress. There is no historical backfill.
+
+The order_eta_history view uses order creation as the confirmation time. observed_elapsed_seconds measures confirmation to Tracking's accepted completion, including reporting delays and simulation speed. It stays null until both milestones are present in chronological order. Use Tracking's synthetic_trip_summaries for simulated travel duration, matching order_id and assignment_id. Never train on future milestones as initial prediction inputs. Cancelled bookings keep their original estimates.
+
+The assignment-only Stage 4 harness starts a local JDK HTTP fixture on port 18085 for its fixed stop pair. It checks snapshot creation alongside the existing order assertions. Normal bookings and Stage 5 runs continue to require OSRM. The fixture does not change application defaults.
+
 ## Approved implementation plan
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Stage 9.8 is implemented locally through 8D. Root Maven and CI are pending. Some historical verification results remain outstanding. Next is 9.9 after approval. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Stage 9.9 is implemented locally. Root Maven and CI are pending. Some historical verification results remain outstanding. Next is 9.10 after approval. Ask before editing frontend files.
 
 Each numbered list gives the parts of that stage in order. For example, the third item under Stage 8 is Part 8.3. The [handoff](Logistics_Fleet_Management_System_Handoff.md) gives the acceptance checks. Unmarked parts below are planned.
 

@@ -172,7 +172,10 @@ function Test-Http([string] $Uri) {
 function New-PendingOrder {
     $order = Invoke-Api 'POST' '/api/v1/orders' 201 @{ pickup = $pickup; delivery = $delivery }
     Assert-Condition ($order.status -eq 'PENDING') 'A new order did not return PENDING.'
-    return ([guid]$order.id).ToString()
+    $id = ([guid]$order.id).ToString()
+    $saved = Read-Database $orderDb "SELECT count(*) FROM order_eta_history WHERE order_id='$id' AND drive_seconds > 0 AND observed_elapsed_seconds IS NULL"
+    Assert-Condition ($saved -eq '1') 'Missing initial estimate or premature outcome.'
+    return $id
 }
 
 function Enable-Driver([ValidateSet('SIM-NYC-001', 'SIM-NYC-002')] [string] $Registration) {
@@ -312,8 +315,21 @@ try {
         return
     }
     Invoke-Compose -Arguments @('up', '-d', '--wait', '--wait-timeout', '120', 'postgres', 'kafka') | Out-Null
+    if (-not $Stage5) {
+        $fixture = @{
+            FilePath = $JavaExe
+            ArgumentList = @('infra/stage4-e2e/RouteFixture.java')
+            WorkingDirectory = $root
+            PassThru = $true
+        }
+        if ($env:OS -eq 'Windows_NT') { $fixture.WindowStyle = 'Hidden' }
+        $services['route-fixture'] = Start-Process @fixture
+        Wait-For 'local routing fixture' { Test-Http 'http://127.0.0.1:18085/route/v1/driving/' } 30 | Out-Null
+    }
     Start-App 'auth-service' 18081 'e2e' @('--auth.jwt.issuer=http://localhost:18081')
-    Start-App 'order-service' 18080 $orderProfiles @('--spring.kafka.admin.fail-fast=true')
+    $orderOptions = @('--spring.kafka.admin.fail-fast=true')
+    if (-not $Stage5) { $orderOptions += '--osrm.base-url=http://127.0.0.1:18085' }
+    Start-App 'order-service' 18080 $orderProfiles $orderOptions
     Start-App 'fleet-assignment-service' 18082 $fleetProfiles
     Start-App 'api-gateway' 18090
     Wait-For 'Gateway and Fleet to become healthy' {
@@ -321,7 +337,7 @@ try {
     } 120 | Out-Null
     Wait-For 'the Order API to start' { Test-Http 'http://127.0.0.1:18080/api/v1/orders/health' } 90 | Out-Null
     if (-not $Stage5) {
-        # Assignment-only scenarios have no routing dependency. Enable-Driver refreshes each claim.
+        # Assignment-only scenarios use the route fixture. Enable-Driver refreshes each claim.
         Read-Database $fleetDb @"
 WITH fixture AS (
     SELECT gen_random_uuid() id, lpad(n::text, 3, '0') suffix FROM generate_series(1,100) n

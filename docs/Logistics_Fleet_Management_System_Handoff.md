@@ -2,7 +2,7 @@
 
 **Roadmap approved 2026-12-28**
 
-[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Stage 9.8 is implemented locally through 8D. Root Maven and CI are pending. Some historical verification results remain outstanding. Next is 9.9 after approval. Ask before editing frontend files.
+[Approved requirements](Fleet_Product_Requirements.md) govern future scope. Stage 9.9 is implemented locally. Root Maven and CI are pending. Some historical verification results remain outstanding. Next is 9.10 after approval. Ask before editing frontend files.
 
 **Counting progress.** 81 numbered parts implemented through 9.7, including the 7.7A refinement. The remaining 41 MVP parts, 40 AI parts and 26 Portfolio V1 parts bring the total to 188 through Stage 20. Counts describe scope, not test sign-off or estimated effort.
 
@@ -952,9 +952,35 @@ Part 8 is implemented locally through 8D. Include the pending 8B and 8C files in
 4. Swipe the header and map, scroll the body, tap markers and drag a pin. Verify the amount disappears during recalculation and reflects the accepted quote afterward. Check admin and tracking gestures as in 8C.
 5. Retry after a failed quote, book once and verify the tracking page opens. Return to Book Delivery to check the cleared draft.
 
+### Stage 9 Part 9 — Record estimates and outcomes
+
+Local verification passed 149 Order Service tests and five event-contract tests. The Stage 4 script parsed and the local route fixture returned the expected HTTP response. Full Kafka verification remains pending.
+
+The user reported CI processing for the preceding recovery correction (c96b4ee). This part changes Order Service and its tests. No frontend, public response, event schema, payment or assignment changes.
+
+POST /api/v1/orders/quote stays read-only. POST /api/v1/orders calculates a fresh route, price and delivery window from the verified draft before opening the write transaction. A routing failure prevents booking. The order, details, initial quote and outbox record commit together. The booking estimate may differ from the preview. Price locking belongs to Stage 10.
+
+Flyway V7 adds drive_seconds to order_initial_quotes and stores accepted pickup and delivery timestamps separately in order_eta_outcomes. The status transition and outcome write share one transaction and the same assignment, driver and prior-state checks. Older orders without snapshots still progress. There is no historical backfill.
+
+The order_eta_history view uses order creation as the confirmation time. observed_elapsed_seconds measures confirmation to Tracking's accepted completion, including reporting delays and simulation speed. It stays null until both milestones are present in chronological order. Use Tracking's synthetic_trip_summaries for simulated travel duration, matching order_id and assignment_id. Never train on future milestones as initial prediction inputs. Cancelled bookings keep their original estimates.
+
+Verification
+
+1. Start local PostgreSQL and OSRM. Rebuild and restart Map - Order with the existing profiles. For delivery, run the normal Auth, Gateway, Fleet, Tracking, Kafka and Simulation stack.
+2. Preview a route on /book. Verify that review alone creates no record. Book once and inspect order_db with the query below.
+3. Check the initial distance, drive time, USD cents and ETA range. The observed duration should remain empty until completion. After pickup and delivery the accepted timestamps should appear once and the original ETA should stay unchanged.
+4. Cancel a separate pending booking and check that it retains the estimate without a completion time. Run OrderApiIntegrationTests, OrderCreationServiceTests and DriverAssignedListenerTests to exercise unavailable routing, transaction rollback, replay, legacy orders and mismatched events.
+5. The user runs root Maven clean verify and monitors GitHub CI.
+
+~~~sql
+SELECT h.*, q.total_cents
+FROM order_eta_history h JOIN order_initial_quotes q USING (order_id)
+ORDER BY h.quoted_at DESC LIMIT 10;
+~~~
+
 ## 9. Exact resume point
 
-**Next — await approval for 9.9, recording estimate and outcome data. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
+**Next — await approval for 9.10, calculation and integration tests. Ask before further frontend edits.** Part 8 of Stage 5 is committed as 9f79ad9. Keep the existing frontend until the user approves specific changes.
 
 ### Stage 6 Part 10 — Burst verification
 
@@ -1687,4 +1713,4 @@ The runner binds the four test apps to `127.0.0.1` on ports `18080`, `18081`, `1
 
 **Earlier milestones:** Commit `636494f` ranks available drivers with positions at most 90 seconds old and at most 5 km from pickup, sorting by distance and then UUID. `DriverRankingServiceTests` passed locally against PostgreSQL, the user reported a successful root Maven verify, and Backend CI run `50133040933` passed. Part 3 shipped with commit `082dff4` and green CI run `49868564820`. It seeded 100 Manhattan positions once and preserved locations and timestamps on restart. Parts 1–2 shipped with commit `4727302` and green CI run `49859285529`. Stage 2 closed at commit `c2e6f78` with green CI run `49804724902`.
 
-**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed Maven with CI processing. Part 5 passed local checks. Part 6 passed Maven with CI processing. Part 7 passed Maven with CI processing. Part 8 passed local checks. All eight Stage 6A parts are implemented. Stage 7 is 9/9 implemented with 7.9 CI processing at last report. Stage 8 is 10/10 implemented. Stage 9 has 8/10 parts implemented locally. Stages 10–32 are planned.
+**Current progress:** Stage 0 is complete. Stage 1 is **7/7 complete**. Stage 2 is **6/6 complete**. Stage 3 is **7/7 complete**. Stage 4 is **9/9 complete**. Stage 5 is **7/8 complete**, with Part 8 locally verified pending root Maven and Backend CI. Stage 6 Parts 1–5 passed. Part 6 passed Maven with CI pending confirmation. Part 7 passed Maven with CI processing. The user confirmed 8A Maven passed (137e449) with CI processing. Part 8B passed Maven (f1888c9) with CI processing. Part 8C passed Maven (4cca3ed) with CI processing. Part 8D passed Maven (232bbcc) with CI processing. Parts 8E and 8F passed local frontend checks (82021dc), with root verification unconfirmed. Part 9 passed root Maven (3c4fda6) and CI was processing at the last update. Part 10 passed the isolated burst test and root Maven (cc4d78f). GitHub CI was processing at the last update. All ten Stage 6 parts are implemented. Stage 6A Part 1 passed Maven with CI processing. Part 2 passed Maven with CI processing. Part 3 passed Maven with CI processing. Part 4 passed Maven with CI processing. Part 5 passed local checks. Part 6 passed Maven with CI processing. Part 7 passed Maven with CI processing. Part 8 passed local checks. All eight Stage 6A parts are implemented. Stage 7 is 9/9 implemented with 7.9 CI processing at last report. Stage 8 is 10/10 implemented. Stage 9 has 9/10 parts implemented locally. Stages 10–32 are planned.

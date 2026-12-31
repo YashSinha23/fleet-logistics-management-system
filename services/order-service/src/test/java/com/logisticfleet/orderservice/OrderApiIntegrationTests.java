@@ -136,6 +136,19 @@ class OrderApiIntegrationTests {
     private HttpContext routing;
     @Autowired JsonMapper json;
 
+    private void bookingRoute() {
+        routing = auth.createContext("/route/v1/driving/", exchange -> {
+            try (exchange) {
+                respond(exchange, """
+                        {"code":"Ok","waypoints":[{"distance":0,"location":[-73.984,40.753]},
+                        {"distance":0,"location":[-73.995,40.745]}],
+                        "routes":[{"distance":1467.9,"duration":183.7,"geometry":{"type":"LineString",
+                        "coordinates":[[-73.984,40.753],[-73.995,40.745]]}}]}
+                        """);
+            }
+        });
+    }
+
     @AfterEach
     void clearFixtures() {
         if (profile != null) auth.removeContext(profile);
@@ -157,6 +170,7 @@ class OrderApiIntegrationTests {
 
     @Test
     void profileCompletionUnlocksBookingWithTheSameToken() throws Exception {
+        bookingRoute();
         UUID id = UUID.randomUUID();
         String bearer = customerAuth("legacy-customer", id);
         var responses = new java.util.concurrent.ConcurrentLinkedQueue<>(java.util.List.of(
@@ -206,6 +220,12 @@ class OrderApiIntegrationTests {
         assertEquals(0L, jdbc.sql("SELECT count(*) FROM orders WHERE customer_id = ?")
                 .param(id).query(Long.class).single());
         mvc.perform(booking).andExpect(status().isCreated());
+        assertEquals(1L, jdbc.sql("""
+                SELECT count(*) FROM order_initial_quotes q JOIN orders o ON o.id = q.order_id
+                WHERE o.customer_id = ? AND q.quoted_at = o.created_at AND q.distance_meters = 1467.9
+                  AND q.drive_seconds = 183.7 AND q.eta_min_seconds = 334 AND q.eta_max_seconds = 964
+                  AND q.total_cents = 682
+                """).param(id).query(Long.class).single());
         assertEquals(1L, jdbc.sql("SELECT count(*) FROM orders WHERE customer_id = ?")
                 .param(id).query(Long.class).single());
     }
@@ -262,6 +282,7 @@ class OrderApiIntegrationTests {
         mvc.perform(post(ordersUrl).header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType("application/json").content(pair))
                 .andExpect(status().isCreated());
+        assertEquals(3, attempts.get());
         mvc.perform(get(ordersUrl).header(HttpHeaders.AUTHORIZATION, bearer))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].pickup.address").value(pickup.get("address").asString()))
@@ -270,6 +291,7 @@ class OrderApiIntegrationTests {
 
     @Test
     void recipientSelectionUsesVerifiedSenderAndRejectsInvalidCombinations() throws Exception {
+        bookingRoute();
         UUID owner = UUID.randomUUID();
         String bearer = customerAuth("recipient-customer", owner);
         profile = auth.createContext("/api/v1/auth/me", exchange -> {
@@ -320,6 +342,7 @@ class OrderApiIntegrationTests {
 
     @Test
     void stopDetailsStayWithTheirOwnStopAndOutOfResponsesAndEvents() throws Exception {
+        bookingRoute();
         UUID owner = UUID.randomUUID();
         String bearer = customerAuth("stop-details", owner);
         profile = auth.createContext("/api/v1/auth/me", exchange -> {
@@ -465,6 +488,27 @@ class OrderApiIntegrationTests {
     }
 
     @Test
+    void bookingIgnoresBrowserAmountsAndCancellationPreservesTheEstimateWithoutAnOutcome() throws Exception {
+        UUID owner = UUID.randomUUID();
+        String bearer = customerAuth("booking-history", owner);
+        quoteProfile(owner, true);
+        bookingRoute();
+        mvc.perform(post("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType("application/json").content(DRAFT))
+                .andExpect(status().isCreated());
+        UUID id = jdbc.sql("SELECT id FROM orders WHERE customer_id = ?")
+                .param(owner).query(UUID.class).single();
+        mvc.perform(post("/api/v1/orders/{id}/cancel", id).header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk());
+        assertEquals(1L, jdbc.sql("""
+                SELECT count(*) FROM order_eta_history h JOIN order_initial_quotes q USING (order_id)
+                WHERE order_id = ? AND h.status = 'CANCELLED' AND q.total_cents = 682
+                  AND h.eta_min_seconds = 334 AND h.eta_max_seconds = 964
+                  AND h.pickup_accepted_at IS NULL AND h.observed_elapsed_seconds IS NULL
+                """).param(id).query(Long.class).single());
+    }
+
+    @Test
     void invalidQuoteNeverFallsBackToACharge() throws Exception {
         UUID owner = UUID.randomUUID();
         String bearer = customerAuth("bad-quote", owner);
@@ -486,6 +530,9 @@ class OrderApiIntegrationTests {
         assertEquals(0, calls.get());
         quote(bearer, DRAFT).andExpect(status().is(422)).andExpect(jsonPath("$.code").value("NO_ROUTE"))
                 .andExpect(jsonPath("$.pricing").doesNotExist());
+        mvc.perform(post("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType("application/json").content(DRAFT))
+                .andExpect(status().isServiceUnavailable());
         quote(bearer, DRAFT).andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("ROUTING_UNAVAILABLE"));
         assertEquals(0L, jdbc.sql("SELECT count(*) FROM orders WHERE customer_id = ?")
